@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InvoiceX Admin Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <script src="js/audit-ledger.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #F5C04B;
+            --primary-dark: #e6a832;
+            --dark: #121212;
+            --darker: #0a0a0a;
+            --text: #E0E0E0;
+            --text-light: rgba(224, 224, 224, 0.7);
+            --card-bg: rgba(255, 255, 255, 0.05);
+            --card-hover: rgba(255, 255, 255, 0.08);
+            --success: #4CAF50;
+            --danger: #f44336;
+            --warning: #FF9800;
+            --info: #2196F3;
+            --border: rgba(245, 192, 75, 0.1);
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(135deg, var(--dark) 0%, var(--darker) 100%);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        /* LOGIN PAGE */
+        .login-container {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, var(--darker) 0%, var(--dark) 100%);
+            z-index: 1000;
+            backdrop-filter: blur(20px);
+        }
+
+        .login-box {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 3rem;
+            width: 100%;
+            max-width: 420px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+        }
+
+        .login-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .login-header h1 {
+            font-family: 'Passion One', cursive;
+            font-size: 2.5rem;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .login-header p {
+            color: var(--text-light);
+            font-size: 0.95rem;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            color: var(--text);
+            margin-bottom: 0.7rem;
+            font-size: 0.95rem;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 0.9rem 1rem;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-size: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: rgba(255, 255, 255, 0.08);
+            box-shadow: 0 0 15px rgba(245, 192, 75, 0.2);
+        }
+
+        .login-btn {
+            width: 100%;
+            padding: 1rem;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: var(--dark);
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 1rem;
+        }
+
+        .login-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(245, 192, 75, 0.3);
+        }
+
+        .login-error {
+            background: rgba(244, 67, 54, 0.1);
+            border: 1px solid rgba(244, 67, 54, 0.3);
+            color: #ff6b6b;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: none;
+            font-size: 0.9rem;
+        }
+
+        /* DASHBOARD */
+        .dashboard {
+            display: none;
+        }
+
+        header {
+            background: rgba(18, 18, 18, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
+            padding: 1.5rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            max-width: 1600px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-title {
+            font-family: 'Passion One', cursive;
+            font-size: 1.8rem;
+            color: var(--primary);
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+        }
+
+        .logout-btn {
+            padding: 0.6rem 1.5rem;
+            background: var(--danger);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .logout-btn:hover {
+            background: #d32f2f;
+            transform: translateY(-2px);
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(5px);
+        }
+
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            color: var(--primary);
+            font-size: 1.4rem;
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            color: var(--text-light);
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 50%;
+            transition: all 0.3s ease;
+        }
+
+        .close-modal:hover {
+            background: var(--card-hover);
+            color: var(--text);
+        }
+
+        .modal-body {
+            padding: 1.5rem;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 0.8rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            font-weight: 600;
+            color: var(--text-light);
+        }
+
+        .detail-value {
+            color: var(--text);
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 2rem auto;
+            padding: 0 2rem;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            padding: 1.5rem;
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            background: var(--card-hover);
+            border-color: var(--primary);
+            transform: translateY(-5px);
+        }
+
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .stat-label {
+            color: var(--text-light);
+            font-size: 0.95rem;
+        }
+
+        .section {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 15px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .section-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .section-title i {
+            font-size: 1.2rem;
+        }
+
+        .table-wrapper {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.95rem;
+        }
+
+        th {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 1rem;
+            text-align: left;
+            font-weight: 600;
+            color: var(--primary);
+            border-bottom: 2px solid var(--border);
+        }
+
+        td {
+            padding: 1rem;
+            border-bottom: 1px solid var(--border);
+            color: var(--text);
+        }
+
+        tr:hover {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .badge.success { background: rgba(76, 175, 80, 0.2); color: #4CAF50; }
+        .badge.pending { background: rgba(255, 152, 0, 0.2); color: #FF9800; }
+        .badge.danger { background: rgba(244, 67, 54, 0.2); color: #f44336; }
+        .badge.info { background: rgba(33, 150, 243, 0.2); color: #2196F3; }
+
+        .action-buttons {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-small {
+            padding: 0.4rem 0.8rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            transition: all 0.2s ease;
+        }
+
+        .btn-view {
+            background: var(--info);
+            color: white;
+        }
+
+        .btn-verify {
+            background: var(--success);
+            color: white;
+        }
+
+        .btn-delete {
+            background: var(--danger);
+            color: white;
+        }
+
+        .btn-small:hover {
+            transform: translateY(-1px);
+            opacity: 0.9;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-light);
+        }
+
+        .empty-state i {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        .notification {
+            position: fixed;
+            top: 2rem;
+            right: 2rem;
+            padding: 1rem 1.5rem;
+            border-radius: 10px;
+            max-width: 400px;
+            z-index: 2000;
+            animation: slideIn 0.3s ease;
+            backdrop-filter: blur(10px);
+            border: 1px solid;
+        }
+
+        .notification.success {
+            background: rgba(76, 175, 80, 0.1);
+            border-color: rgba(76, 175, 80, 0.3);
+            color: #4CAF50;
+        }
+
+        .notification.error {
+            background: rgba(244, 67, 54, 0.1);
+            border-color: rgba(244, 67, 54, 0.3);
+            color: #ff6b6b;
+        }
+
+        .notification.info {
+            background: rgba(33, 150, 243, 0.1);
+            border-color: rgba(33, 150, 243, 0.3);
+            color: #2196F3;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(500px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header-content {
+                flex-direction: column;
+                gap: 1rem;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            .login-box {
+                margin: 1rem;
+            }
+            table {
+                font-size: 0.85rem;
+            }
+            th, td {
+                padding: 0.7rem 0.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<!-- LOGIN PAGE -->
+<div id="loginContainer" class="login-container">
+    <div class="login-box">
+        <div class="login-header">
+            <h1>DirhamFlow</h1>
+            <p>Secure Admin Dashboard</p>
+        </div>
+        <div class="login-error" id="loginError"></div>
+        <p style="color: var(--text-light); line-height: 1.6; margin-bottom: 1.5rem;">
+            Sign in with the approved Google account to continue.
+        </p>
+        <button type="button" class="login-btn" id="googleAdminLogin">
+            <i class="fab fa-google"></i> Sign in with Google
+        </button>
+    </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div id="dashboard" class="dashboard">
+    <header>
+        <div class="header-content">
+            <h1 class="header-title"><i class="fas fa-chart-line"></i> DirhamFlow Dashboard</h1>
+            <div class="user-info">
+                <span>Welcome, <strong id="adminName">Admin</strong></span>
+                <button class="logout-btn" onclick="logout()">
+                    <i class="fas fa-sign-out-alt"></i> Logout
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Stats Grid -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" id="totalUsers">0</div>
+                <div class="stat-label"><i class="fas fa-users"></i> Total Users</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="totalPools">0</div>
+                <div class="stat-label"><i class="fas fa-layer-group"></i> Active Pools</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="totalPendingInvoices">0</div>
+                <div class="stat-label"><i class="fas fa-file-invoice-dollar"></i> Pending Invoices</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="totalInvestments">0</div>
+                <div class="stat-label"><i class="fas fa-handshake"></i> Investments</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="totalVolume">0</div>
+                <div class="stat-label"><i class="fas fa-coins"></i> Total Volume</div>
+            </div>
+        </div>
+
+        <!-- Users Section -->
+        <div class="section">
+            <h2 class="section-title"><i class="fas fa-users-cog"></i> User Management</h2>
+            <div class="table-wrapper">
+                <table id="usersTable">
+                    <thead>
+                        <tr>
+                            <th>Email</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Joined</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersList"></tbody>
+                </table>
+            </div>
+            <div id="usersEmpty" class="empty-state" style="display: none;">
+                <i class="fas fa-inbox"></i>
+                <p>No users found</p>
+            </div>
+        </div>
+
+        <!-- Invoice Management -->
+        <div class="section">
+            <h2 class="section-title"><i class="fas fa-file-invoice-dollar"></i> Invoice Management</h2>
+            <div class="table-wrapper">
+                <table id="pendingInvoicesTable">
+                    <thead>
+                        <tr>
+                            <th>Invoice ID</th>
+                            <th>Fundraising Business</th>
+                            <th>Amount</th>
+                            <th>Due Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pendingInvoicesList"></tbody>
+                </table>
+            </div>
+            <div id="pendingInvoicesEmpty" class="empty-state" style="display: none;">
+                <i class="fas fa-inbox"></i>
+                <p>No pending invoices found</p>
+            </div>
+        </div>
+
+        <!-- Active Pools Section -->
+        <div class="section">
+            <h2 class="section-title"><i class="fas fa-building"></i> Active Investment Pools</h2>
+            <div class="table-wrapper">
+                <table id="poolsTable">
+                    <thead>
+                        <tr>
+                            <th>Business Name</th>
+                            <th>Face Value</th>
+                            <th>Advance Amount</th>
+                            <th>Risk Level</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="poolsList"></tbody>
+                </table>
+            </div>
+            <div id="poolsEmpty" class="empty-state" style="display: none;">
+                <i class="fas fa-inbox"></i>
+                <p>No pools found</p>
+            </div>
+        </div>
+
+        <!-- Recent Investments -->
+        <div class="section">
+            <h2 class="section-title"><i class="fas fa-chart-line"></i> Recent Investments</h2>
+            <div class="table-wrapper">
+                <table id="investmentsTable">
+                    <thead>
+                        <tr>
+                            <th>Investing Business</th>
+                            <th>Pool</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="investmentsList"></tbody>
+                </table>
+            </div>
+            <div id="investmentsEmpty" class="empty-state" style="display: none;">
+                <i class="fas fa-inbox"></i>
+                <p>No investments found</p>
+            </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="section">
+            <h2 class="section-title"><i class="fas fa-exchange-alt"></i> Transaction Management</h2>
+            <div class="table-wrapper">
+                <table id="transactionsTable">
+                    <thead>
+                        <tr>
+                            <th>Transaction ID</th>
+                            <th>Type</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactionsList"></tbody>
+                </table>
+            </div>
+            <div id="transactionsEmpty" class="empty-state" style="display: none;">
+                <i class="fas fa-inbox"></i>
+                <p>No transactions found</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Destructive actions require explicit confirmation. -->
+<div id="deleteModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3><i class="fas fa-exclamation-triangle"></i> Confirm permanent deletion</h3>
+            <button class="close-modal" onclick="closeDeleteModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p id="deleteModalMessage"></p>
+            <div class="form-group">
+                <label class="form-label" for="deleteConfirmation">Type <strong>DELETE</strong> to confirm</label>
+                <input class="form-input" id="deleteConfirmation" type="text" autocomplete="off" placeholder="DELETE">
+            </div>
+            <div class="action-buttons">
+                <button class="btn-small btn-view" type="button" onclick="closeDeleteModal()">Cancel</button>
+                <button class="btn-small btn-delete" type="button" onclick="confirmDeletion()">Delete permanently</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- User Details Modal -->
+<div id="userModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3><i class="fas fa-user"></i> User Details</h3>
+            <button class="close-modal" onclick="closeModal('userModal')">&times;</button>
+        </div>
+        <div class="modal-body" id="userModalContent">
+            <!-- User details will be populated here -->
+        </div>
+    </div>
+</div>
+
+<!-- Pool Details Modal -->
+<div id="poolModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3><i class="fas fa-building"></i> Pool Details</h3>
+            <button class="close-modal" onclick="closeModal('poolModal')">&times;</button>
+        </div>
+        <div class="modal-body" id="poolModalContent">
+            <!-- Pool details will be populated here -->
+        </div>
+    </div>
+</div>
+
+<script>
+const firebaseConfig = {
+    apiKey: "AIzaSyAy3U4DYkseYNCskX1Rf20Ti6PcEcAyKW0",
+    authDomain: "invoicex-d61c5.firebaseapp.com",
+    databaseURL: "https://invoicex-d61c5-default-rtdb.firebaseio.com",
+    projectId: "invoicex-d61c5",
+    storageBucket: "invoicex-d61c5.firebasestorage.app",
+    messagingSenderId: "285072402133",
+    appId: "1:285072402133:web:0b778beff3bfed25c6e45c"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const database = firebase.database();
+
+// Global data storage
+let allUsers = [];
+let allPools = [];
+let pendingDeletion = null;
+let realtimeListenersActive = false;
+const ADMIN_EMAIL = 'nomanromane2@gmail.com';
+
+// Helper function to format Firebase timestamps
+function formatDate(timestamp) {
+    if (!timestamp) return 'N/A';
+    if (typeof timestamp === 'object' && timestamp.seconds) {
+        return new Date(timestamp.seconds * 1000).toLocaleDateString();
+    }
+    if (typeof timestamp === 'string' || typeof timestamp === 'number') {
+        const date = new Date(timestamp);
+        return isNaN(date.getTime()) ? 'N/A' : date.toLocaleDateString();
+    }
+    return 'N/A';
+}
+
+// Modal functions
+function openModal(modalId) {
+    document.getElementById(modalId).classList.add('active');
+}
+
+function closeModal(modalId) {
+    document.getElementById(modalId).classList.remove('active');
+}
+
+// Close modal when clicking outside
+document.addEventListener('click', (e) => {
+    if (e.target.classList.contains('modal')) {
+        e.target.classList.remove('active');
+    }
+});
+
+// View user details
+function viewUserDetails(userId) {
+    const user = allUsers.find(u => u.uid === userId || u.email === userId);
+    const content = document.getElementById('userModalContent');
+    
+    if (user) {
+        content.innerHTML = `
+            <div class="detail-row">
+                <span class="detail-label">Email:</span>
+                <span class="detail-value">${user.email || 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Business Role:</span>
+                <span class="detail-value">${['investing-business', 'investor'].includes(user.userType) ? 'Investing Business' : 'Fundraising Business'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Business Name:</span>
+                <span class="detail-value">${user.businessName || 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Industry:</span>
+                <span class="detail-value">${user.industry || 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Joined:</span>
+                <span class="detail-value">${formatDate(user.createdAt)}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Monthly Invoicing:</span>
+                <span class="detail-value">AED ${user.monthlyInvoicing ? user.monthlyInvoicing.toLocaleString() : 'N/A'}</span>
+            </div>
+        `;
+    } else {
+        content.innerHTML = `
+            <p style="color: var(--text-light);">User data not found.</p>
+        `;
+    }
+    openModal('userModal');
+}
+
+// View pool details
+function viewPoolDetails(poolId) {
+    const pool = allPools.find(p => p.id === poolId || p.businessName === poolId);
+    const content = document.getElementById('poolModalContent');
+    
+    if (pool) {
+        content.innerHTML = `
+            <div class="detail-row">
+                <span class="detail-label">Business Name:</span>
+                <span class="detail-value">${pool.businessName || 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Face Value Total:</span>
+                <span class="detail-value">AED ${pool.faceValueTotal ? pool.faceValueTotal.toLocaleString() : 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Advance Amount:</span>
+                <span class="detail-value">AED ${pool.advanceAmount ? pool.advanceAmount.toLocaleString() : 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Risk Score:</span>
+                <span class="detail-value">${pool.riskScore || 0}/100</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Status:</span>
+                <span class="detail-value">${pool.status || 'N/A'}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Available Shares:</span>
+                <span class="detail-value">${pool.availableShares || 0}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Share Price:</span>
+                <span class="detail-value">AED ${pool.sharePrice || 'N/A'}</span>
+            </div>
+        `;
+    } else {
+        content.innerHTML = `
+            <p style="color: var(--text-light);">Pool data not found.</p>
+        `;
+    }
+    openModal('poolModal');
+}
+
+/* Legacy password-based admin login removed. Do not restore it. */
+/*
+// Admin credentials
+const ADMIN_USERNAME = '';
+const ADMIN_PASSWORD = '';
+
+// Initialize admin account in Firebase
+function initializeAdminAccount() {
+    const adminRef = database.ref('admins/default');
+    adminRef.once('value', snapshot => {
+        if (!snapshot.exists()) {
+            adminRef.set({
+                username: ADMIN_USERNAME,
+                password: btoa(ADMIN_PASSWORD),
+                createdAt: new Date().toISOString()
+            });
+        }
+    });
+}
+
+// Login handler
+document.getElementById('loginForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const errorDiv = document.getElementById('loginError');
+
+    if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+        localStorage.setItem('adminLoggedIn', 'true');
+        localStorage.setItem('adminName', username);
+        sessionStorage.setItem('adminSession', Date.now());
+        showDashboard();
+        showNotification('Successfully logged in as Admin', 'success');
+        loadDashboardData();
+    } else {
+        errorDiv.textContent = '❌ Invalid username or password';
+        errorDiv.style.display = 'block';
+        document.getElementById('username').value = '';
+        document.getElementById('password').value = '';
+    }
+});
+
+function showDashboard() {
+    document.getElementById('loginContainer').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+    document.getElementById('adminName').textContent = localStorage.getItem('adminName') || 'Admin';
+}
+
+function logout() {
+    localStorage.removeItem('adminLoggedIn');
+    localStorage.removeItem('adminName');
+    sessionStorage.removeItem('adminSession');
+    document.getElementById('dashboard').style.display = 'none';
+    document.getElementById('loginContainer').style.display = 'flex';
+    document.getElementById('loginForm').reset();
+    document.getElementById('loginError').style.display = 'none';
+}
+
+function checkAdminAccess() {
+    if (localStorage.getItem('adminLoggedIn') === 'true' && sessionStorage.getItem('adminSession')) {
+        showDashboard();
+        loadDashboardData();
+        setupRealtimeListeners();
+    }
+}
+
+*/
+
+function showDashboard(user) {
+    document.getElementById('loginContainer').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+    document.getElementById('adminName').textContent = user.displayName || user.email;
+}
+
+async function logout() {
+    await auth.signOut();
+}
+
+function showLogin() {
+    document.getElementById('dashboard').style.display = 'none';
+    document.getElementById('loginContainer').style.display = 'flex';
+}
+
+function showLoginError(message) {
+    const errorDiv = document.getElementById('loginError');
+    errorDiv.textContent = message;
+    errorDiv.style.display = 'block';
+}
+
+async function isApprovedGoogleAdmin(user) {
+    if (!user || !user.email || !user.emailVerified) return false;
+
+    const token = await user.getIdTokenResult(true);
+    return user.email.toLowerCase() === ADMIN_EMAIL
+        && token.claims.firebase?.sign_in_provider === 'google.com';
+}
+
+async function handleAdminAuthState(user) {
+    if (!user) {
+        stopRealtimeListeners();
+        showLogin();
+        return;
+    }
+
+    try {
+        if (!await isApprovedGoogleAdmin(user)) {
+            await auth.signOut();
+            showLoginError('This Google account is not authorized for admin access.');
+            return;
+        }
+
+        document.getElementById('loginError').style.display = 'none';
+        showDashboard(user);
+        loadDashboardData();
+        setupRealtimeListeners();
+    } catch (error) {
+        console.error('Admin authorization error:', error);
+        await auth.signOut();
+        showLoginError('Unable to verify secure admin access. Please try again.');
+    }
+}
+
+document.getElementById('googleAdminLogin').addEventListener('click', async () => {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({
+        login_hint: ADMIN_EMAIL,
+        prompt: 'select_account'
+    });
+
+    try {
+        await auth.signInWithPopup(provider);
+    } catch (error) {
+        console.error('Google admin sign-in error:', error);
+        showLoginError(error.code === 'auth/popup-closed-by-user'
+            ? 'Google sign-in was cancelled.'
+            : 'Unable to sign in with Google. Please try again.');
+    }
+});
+
+function loadDashboardData() {
+    // Load users
+    database.ref('users').once('value', snapshot => {
+        const users = snapshot.val() || {};
+        const userArray = Object.entries(users).map(([uid, data]) => ({ uid, ...data }));
+        allUsers = userArray;
+        document.getElementById('totalUsers').textContent = userArray.length;
+        renderUsers(userArray);
+    });
+
+    // Load pools
+    database.ref('pools').once('value', snapshot => {
+        const pools = snapshot.val() || {};
+        const poolArray = Object.entries(pools).map(([id, data]) => ({ id, ...data }));
+        allPools = poolArray;
+        document.getElementById('totalPools').textContent = poolArray.length;
+        renderPools(poolArray);
+    });
+
+    // Load pending invoice count for the dashboard statistic.
+    database.ref('invoices').orderByChild('status').equalTo('pending_verification').once('value', snapshot => {
+        const invoices = snapshot.val() || {};
+        const invoiceArray = Object.entries(invoices).map(([id, data]) => ({ id, ...data }));
+        document.getElementById('totalPendingInvoices').textContent = invoiceArray.length;
+    });
+
+    // Show every invoice so administrators can manage verified and listed records too.
+    database.ref('invoices').once('value', snapshot => {
+        const invoices = snapshot.val() || {};
+        const invoiceArray = Object.entries(invoices).map(([id, data]) => ({ id, ...data }));
+        renderPendingInvoices(invoiceArray);
+    });
+
+    // Load investments
+    database.ref('investments').once('value', snapshot => {
+        const investments = snapshot.val() || {};
+        const invArray = Object.entries(investments).map(([id, data]) => ({ id, ...data }));
+        document.getElementById('totalInvestments').textContent = invArray.length;
+        
+        let totalVolume = 0;
+        invArray.forEach(inv => {
+            totalVolume += inv.amount || 0;
+        });
+        document.getElementById('totalVolume').textContent = 'AED ' + totalVolume.toLocaleString();
+        
+        renderInvestments(invArray.slice(-10));
+    });
+
+    database.ref('transactions').once('value', snapshot => {
+        const transactions = snapshot.val() || {};
+        const transactionArray = Object.entries(transactions).map(([id, data]) => ({ id, ...data }));
+        renderTransactions(transactionArray.slice(-10));
+    });
+}
+
+function renderUsers(users) {
+    const tbody = document.getElementById('usersList');
+    const empty = document.getElementById('usersEmpty');
+    
+    if (users.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+    
+    empty.style.display = 'none';
+    tbody.innerHTML = users.map(user => `
+        <tr>
+            <td>${user.email || 'N/A'}</td>
+            <td><span class="badge ${['investing-business', 'investor'].includes(user.userType) ? 'success' : 'info'}">${['investing-business', 'investor'].includes(user.userType) ? 'Investing Business' : 'Fundraising Business'}</span></td>
+            <td><span class="badge success">Active</span></td>
+            <td>${formatDate(user.createdAt)}</td>
+            <td>
+                <div class="action-buttons">
+                    <button class="btn-small btn-view" onclick="viewUserDetails('${user.uid || user.email}')" title="View Details">View</button>
+                    <button class="btn-small btn-delete" onclick="requestDeletion('user', '${user.uid}', '${user.email || user.uid}')" title="Delete user profile">Delete</button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function renderPendingInvoices(invoices) {
+    const tbody = document.getElementById('pendingInvoicesList');
+    const empty = document.getElementById('pendingInvoicesEmpty');
+
+    if (invoices.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+
+    empty.style.display = 'none';
+    tbody.innerHTML = invoices.map(invoice => `
+        <tr>
+            <td>${invoice.id}</td>
+            <td>${invoice.sellerBusinessName || 'N/A'}</td>
+            <td>AED ${(invoice.amount || 0).toLocaleString()}</td>
+            <td>${formatDate(invoice.dueDate)}</td>
+            <td><span class="badge ${invoice.status === 'verified' ? 'success' : invoice.status === 'pending_verification' ? 'pending' : 'info'}">${invoice.status || 'pending_verification'}</span></td>
+            <td>
+                <div class="action-buttons">
+                    ${invoice.status === 'pending_verification' ? `<button class="btn-small btn-verify" onclick="verifyInvoice('${invoice.id}')">Verify</button>` : ''}
+                    ${invoice.pdfStorageUrl ? `<a class="btn-small btn-view" href="${invoice.pdfStorageUrl}" target="_blank" title="View PDF">PDF</a>` : ''}
+                    <button class="btn-small btn-delete" onclick="requestDeletion('invoice', '${invoice.id}', '${invoice.id}')" title="Delete invoice">Delete</button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function verifyInvoice(invoiceId) {
+    database.ref('invoices/' + invoiceId).update({ status: 'verified' })
+        .then(() => {
+            if (window.AuditLedger) {
+                window.AuditLedger.record({
+                    eventType: 'invoice_verified',
+                    entityType: 'invoice',
+                    entityId: invoiceId,
+                    invoiceId: invoiceId,
+                    metadata: { status: 'verified' }
+                }).catch(error => console.warn('Audit ledger: invoice verification was not recorded.', error));
+            }
+                showNotification('Invoice verified and approved for pool creation', 'success');
+            loadDashboardData();
+        })
+        .catch((error) => {
+            console.error('Error verifying invoice:', error);
+            showNotification('Could not verify invoice', 'error');
+        });
+}
+
+function renderPools(pools) {
+    const tbody = document.getElementById('poolsList');
+    const empty = document.getElementById('poolsEmpty');
+    
+    if (pools.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+    
+    empty.style.display = 'none';
+    tbody.innerHTML = pools.map(pool => `
+        <tr>
+            <td>${pool.businessName || 'N/A'}</td>
+            <td>AED ${(pool.faceValueTotal || 0).toLocaleString()}</td>
+            <td>AED ${(pool.advanceAmount || 0).toLocaleString()}</td>
+            <td><span class="badge ${pool.riskScore > 70 ? 'danger' : pool.riskScore > 40 ? 'pending' : 'success'}">${pool.riskScore || 0}/100</span></td>
+            <td><span class="badge ${pool.status === 'listed' ? 'info' : pool.status === 'active' ? 'success' : 'pending'}">${pool.status || 'active'}</span></td>
+            <td>
+                <div class="action-buttons">
+                    <button class="btn-small btn-view" onclick="viewPoolDetails('${pool.id || pool.businessName}')" title="View Details">View</button>
+                    <button class="btn-small btn-delete" onclick="requestDeletion('pool', '${pool.id}', '${pool.businessName || pool.id}')" title="Delete pool">Delete</button>
+                </div>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function renderInvestments(investments) {
+    const tbody = document.getElementById('investmentsList');
+    const empty = document.getElementById('investmentsEmpty');
+    
+    if (investments.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+    
+    empty.style.display = 'none';
+    tbody.innerHTML = investments.map(inv => `
+        <tr>
+            <td>${inv.investorEmail || 'N/A'}</td>
+            <td>${inv.poolName || 'N/A'}</td>
+            <td>AED ${(inv.amount || 0).toLocaleString()}</td>
+            <td>${formatDate(inv.date)}</td>
+            <td><span class="badge success">${inv.status || 'completed'}</span></td>
+            <td><button class="btn-small btn-delete" onclick="requestDeletion('investment', '${inv.id}', '${inv.poolName || inv.id}')" title="Delete investment">Delete</button></td>
+        </tr>
+    `).join('');
+}
+
+function renderTransactions(transactions) {
+    const tbody = document.getElementById('transactionsList');
+    const empty = document.getElementById('transactionsEmpty');
+
+    if (transactions.length === 0) {
+        tbody.innerHTML = '';
+        empty.style.display = 'block';
+        return;
+    }
+
+    empty.style.display = 'none';
+    tbody.innerHTML = transactions.map(transaction => `
+        <tr>
+            <td>${transaction.txId || transaction.id}</td>
+            <td>${transaction.type || 'N/A'}</td>
+            <td>AED ${(transaction.amount || 0).toLocaleString()}</td>
+            <td>${formatDate(transaction.timestamp)}</td>
+            <td><span class="badge success">${transaction.status || 'completed'}</span></td>
+            <td><button class="btn-small btn-delete" onclick="requestDeletion('transaction', '${transaction.id}', '${transaction.txId || transaction.id}')" title="Delete transaction">Delete</button></td>
+        </tr>
+    `).join('');
+}
+
+function requestDeletion(type, id, label) {
+    const descriptions = {
+        user: `This removes the Realtime Database profile for ${label}. Firebase Authentication accounts must be removed separately through Firebase Admin tools. Profiles with invoices, pools, or investments cannot be deleted.`,
+        invoice: `This permanently removes invoice ${label}. Invoices assigned to a pool cannot be deleted until the pool relationship is resolved.`,
+        pool: `This permanently removes the pool ${label}. Pools with investments cannot be deleted until those investments are removed.`,
+        investment: `This permanently removes the investment in ${label}, its portfolio entry, and linked transaction records. The pool's available shares and funded amount will be restored.`,
+        transaction: `This permanently removes transaction ${label}. This does not change its related investment or pool.`
+    };
+
+    pendingDeletion = { type, id };
+    document.getElementById('deleteModalMessage').textContent = descriptions[type];
+    document.getElementById('deleteConfirmation').value = '';
+    openModal('deleteModal');
+}
+
+function closeDeleteModal() {
+    pendingDeletion = null;
+    closeModal('deleteModal');
+}
+
+async function confirmDeletion() {
+    if (!pendingDeletion) return;
+    if (document.getElementById('deleteConfirmation').value.trim() !== 'DELETE') {
+        showNotification('Type DELETE to confirm this permanent action', 'error');
+        return;
+    }
+
+    const action = pendingDeletion;
+    try {
+        if (action.type === 'user') await deleteUserProfile(action.id);
+        if (action.type === 'invoice') await deleteInvoice(action.id);
+        if (action.type === 'pool') await deletePool(action.id);
+        if (action.type === 'investment') await deleteInvestment(action.id);
+        if (action.type === 'transaction') await database.ref(`transactions/${action.id}`).remove();
+
+        closeDeleteModal();
+        showNotification(`${action.type.charAt(0).toUpperCase() + action.type.slice(1)} deleted successfully`, 'success');
+        loadDashboardData();
+    } catch (error) {
+        console.error(`Could not delete ${action.type}:`, error);
+        showNotification(error.message || `Could not delete ${action.type}`, 'error');
+    }
+}
+
+async function deleteUserProfile(uid) {
+    const [invoicesSnapshot, poolsSnapshot, investmentsSnapshot] = await Promise.all([
+        database.ref('invoices').once('value'),
+        database.ref('pools').once('value'),
+        database.ref('investments').once('value')
+    ]);
+    const invoices = Object.values(invoicesSnapshot.val() || {});
+    const pools = Object.values(poolsSnapshot.val() || {});
+    const investments = Object.values(investmentsSnapshot.val() || {});
+    const hasDependencies = invoices.some(invoice => invoice.sellerUid === uid) ||
+        pools.some(pool => pool.sellerUid === uid) ||
+        investments.some(investment => investment.sellerUid === uid || investment.investorUid === uid);
+
+    if (hasDependencies) {
+        throw new Error('This profile has related financial records. Delete or resolve those records first.');
+    }
+    await database.ref(`users/${uid}`).remove();
+}
+
+async function deleteInvoice(invoiceId) {
+    const poolsSnapshot = await database.ref('pools').once('value');
+    const pools = Object.values(poolsSnapshot.val() || {});
+    const assignedToPool = pools.some(pool => Object.values(pool.invoiceIds || {}).includes(invoiceId));
+
+    if (assignedToPool) {
+        throw new Error('This invoice belongs to a pool. Remove or delete the pool first.');
+    }
+    await database.ref(`invoices/${invoiceId}`).remove();
+}
+
+async function deletePool(poolId) {
+    const investmentsSnapshot = await database.ref('investments').once('value');
+    const investments = Object.values(investmentsSnapshot.val() || {});
+    if (investments.some(investment => investment.poolId === poolId)) {
+        throw new Error('This pool has investments. Delete those investments first to preserve the audit trail.');
+    }
+    const poolSnapshot = await database.ref(`pools/${poolId}`).once('value');
+    const pool = poolSnapshot.val();
+    if (!pool) throw new Error('Pool record no longer exists.');
+
+    const updates = { [`pools/${poolId}`]: null };
+    Object.keys(pool.invoiceIds || {}).forEach(invoiceId => {
+        updates[`invoices/${invoiceId}/status`] = 'verified';
+        updates[`invoices/${invoiceId}/discountRate`] = null;
+    });
+    await database.ref().update(updates);
+}
+
+async function deleteInvestment(investmentId) {
+    const investmentSnapshot = await database.ref(`investments/${investmentId}`).once('value');
+    const investment = investmentSnapshot.val();
+    if (!investment) throw new Error('Investment record no longer exists.');
+
+    const [transactionsSnapshot, poolSnapshot] = await Promise.all([
+        database.ref('transactions').once('value'),
+        database.ref(`pools/${investment.poolId}`).once('value')
+    ]);
+    const updates = {
+        [`investments/${investmentId}`]: null,
+        [`investorPortfolios/${investment.investorUid}/investments/${investmentId}`]: null
+    };
+
+    Object.entries(transactionsSnapshot.val() || {}).forEach(([transactionId, transaction]) => {
+        if (transaction.relatedInvestment === investmentId) {
+            updates[`transactions/${transactionId}`] = null;
+        }
+    });
+
+    const pool = poolSnapshot.val();
+    if (pool) {
+        const restoredShares = (Number(pool.availableShares) || 0) + (Number(investment.shares) || 0);
+        const restoredFundedAmount = Math.max(0, (Number(pool.fundedAmount) || 0) - (Number(investment.amount) || 0));
+        updates[`pools/${investment.poolId}/availableShares`] = restoredShares;
+        updates[`pools/${investment.poolId}/fundedAmount`] = restoredFundedAmount;
+        updates[`pools/${investment.poolId}/status`] = restoredFundedAmount > 0 ? 'partially_funded' : 'listed';
+    }
+
+    await database.ref().update(updates);
+}
+
+function setupRealtimeListeners() {
+    if (realtimeListenersActive) return;
+    realtimeListenersActive = true;
+    database.ref('users').on('value', () => {
+        loadDashboardData();
+    });
+    database.ref('invoices').on('value', () => {
+        loadDashboardData();
+    });
+    database.ref('pools').on('value', () => {
+        loadDashboardData();
+    });
+    database.ref('investments').on('value', () => {
+        loadDashboardData();
+    });
+    database.ref('transactions').on('value', () => {
+        loadDashboardData();
+    });
+}
+
+function stopRealtimeListeners() {
+    if (!realtimeListenersActive) return;
+    database.ref('users').off();
+    database.ref('invoices').off();
+    database.ref('pools').off();
+    database.ref('investments').off();
+    database.ref('transactions').off();
+    realtimeListenersActive = false;
+}
+
+function showNotification(message, type = 'info') {
+    const notif = document.createElement('div');
+    notif.className = `notification ${type}`;
+    notif.innerHTML = `
+        <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}"></i>
+        ${message}
+    `;
+    document.body.appendChild(notif);
+    
+    setTimeout(() => {
+        notif.remove();
+    }, 4000);
+}
+
+// Firebase Auth is the sole source of truth for the admin session.
+auth.onAuthStateChanged(handleAdminAuthState);
+</script>
+
+</body>
+</html>
