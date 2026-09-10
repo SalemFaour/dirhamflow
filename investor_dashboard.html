@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Investing Business Dashboard - DirhamFlow</title>
+    <link rel="icon" type="image/png" href="assets/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
@@ -727,12 +728,28 @@
                 <div class="card-label">Active Investments</div>
             </div>
             <div class="overview-card">
-                <div class="card-value" id="card-totalReturns">0</div>
-                <div class="card-label">Total Returns</div>
+                <div class="card-value" id="card-expectedProfit">AED 0</div>
+                <div class="card-label">Expected Profit (Active)</div>
             </div>
             <div class="overview-card">
-                <div class="card-value" id="card-expectedROI">0%</div>
-                <div class="card-label">Expected ROI</div>
+                <div class="card-value" id="card-totalRepaid">AED 0</div>
+                <div class="card-label">Total Repaid</div>
+            </div>
+            <div class="overview-card">
+                <div class="card-value" id="card-totalProfit">AED 0</div>
+                <div class="card-label">Total Profit</div>
+            </div>
+            <div class="overview-card">
+                <div class="card-value" id="card-expectedActiveROI">0%</div>
+                <div class="card-label">Expected ROI (Active)</div>
+            </div>
+            <div class="overview-card">
+                <div class="card-value" id="card-realizedROI">0%</div>
+                <div class="card-label">Realized ROI (Repaid)</div>
+            </div>
+            <div class="overview-card">
+                <div class="card-value" id="card-portfolioROI">0%</div>
+                <div class="card-label">Portfolio ROI</div>
             </div>
         </div>
 
@@ -1068,31 +1085,40 @@
 
             renderOverviewCards(investments) {
                 // Total Invested
-                const totalInvested = investments.reduce((sum, investment) => sum + investment.amount, 0);
+                const totalInvested = investments.reduce((sum, investment) => sum + (Number(investment.amount) || 0), 0);
                 document.getElementById('card-totalInvested').textContent = totalInvested.toLocaleString();
 
                 // Active Investments
                 const activeInvestments = investments.filter(inv => inv.status === 'active').length;
                 document.getElementById('card-activeInvestments').textContent = activeInvestments;
 
-                // Total Returns (simplified calculation)
-                const totalReturns = investments
-                    .filter(inv => inv.status === 'completed' || inv.status === 'paid')
-                    .reduce((sum, investment) => {
-                        // For active investments, calculate expected returns
-                        // For completed investments, use actual returns (you'll need to add this field)
-                        const roi = (investment.expectedROI || 0) / 100;
-                        return sum + (investment.amount * roi);
-                    }, 0);
-                document.getElementById('card-totalReturns').textContent = Math.round(totalReturns).toLocaleString();
+                // Repayment includes principal plus profit; profit is tracked
+                // separately so the two values cannot be confused.
+                const totalRepaid = investments
+                    .filter(inv => inv.status === 'paid')
+                    .reduce((sum, investment) => sum + (Number(investment.repaymentAmount) || 0), 0);
+                const totalProfit = investments
+                    .filter(inv => inv.status === 'paid')
+                    .reduce((sum, investment) => sum + (Number(investment.realizedProfit) || 0), 0);
+                document.getElementById('card-totalRepaid').textContent = `AED ${totalRepaid.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('card-totalProfit').textContent = `AED ${totalProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-                // Expected ROI (weighted average)
-                const weightedROI = investments.length > 0 ? 
-                    investments.reduce((sum, investment) => {
-                        const roi = investment.expectedROI || 0;
-                        return sum + (roi * investment.amount);
-                    }, 0) / totalInvested : 0;
-                document.getElementById('card-expectedROI').textContent = weightedROI.toFixed(1) + '%';
+                const activeInvestmentAmount = investments
+                    .filter(investment => investment.status === 'active')
+                    .reduce((sum, investment) => sum + (Number(investment.amount) || 0), 0);
+                const repaidInvestmentAmount = investments
+                    .filter(investment => investment.status === 'paid')
+                    .reduce((sum, investment) => sum + (Number(investment.amount) || 0), 0);
+                const expectedProfit = investments
+                    .filter(investment => investment.status === 'active')
+                    .reduce((sum, investment) => sum + ((Number(investment.amount) || 0) * (Number(investment.expectedROI) || 0) / 100), 0);
+                const expectedActiveROI = activeInvestmentAmount ? (expectedProfit / activeInvestmentAmount) * 100 : 0;
+                const realizedROI = repaidInvestmentAmount ? (totalProfit / repaidInvestmentAmount) * 100 : 0;
+                const portfolioROI = totalInvested ? ((expectedProfit + totalProfit) / totalInvested) * 100 : 0;
+                document.getElementById('card-expectedProfit').textContent = `AED ${expectedProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+                document.getElementById('card-expectedActiveROI').textContent = expectedActiveROI.toFixed(2) + '%';
+                document.getElementById('card-realizedROI').textContent = realizedROI.toFixed(2) + '%';
+                document.getElementById('card-portfolioROI').textContent = portfolioROI.toFixed(2) + '%';
             }
 
             async renderActiveInvestments(investments) {
@@ -1294,6 +1320,15 @@
                             <div class="detail-value">AED ${expectedReturn.toLocaleString()}</div>
                             <div class="detail-label">Expected Return</div>
                         </div>
+                        ${investment.status === 'paid' ? `
+                        <div class="investment-detail">
+                            <div class="detail-value">AED ${(investment.repaymentAmount || 0).toLocaleString()}</div>
+                            <div class="detail-label">Repayment Received</div>
+                        </div>
+                        <div class="investment-detail">
+                            <div class="detail-value">AED ${Number(investment.realizedProfit || 0).toLocaleString()} (${Number(investment.realizedROI || 0).toFixed(2)}%)</div>
+                            <div class="detail-label">Realized Profit</div>
+                        </div>` : ''}
                         <div class="investment-detail">
                             <div class="detail-value">${daysUntilRepayment}</div>
                             <div class="detail-label">Days Until Repayment</div>

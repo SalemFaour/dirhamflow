@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Invoice Marketplace - DirhamFlow</title>
+    <link rel="icon" type="image/png" href="assets/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
@@ -215,6 +216,8 @@
             outline: none;
             border-color: var(--primary-color);
         }
+        .filter-select { color-scheme: dark; }
+        .filter-select option { background: #242424; color: #f4f4f4; }
 
         /* Business Pools Grid */
         .pools-grid {
@@ -305,6 +308,8 @@
         .risk-low { background: rgba(76, 175, 80, 0.2); color: #4CAF50; }
         .risk-medium { background: rgba(255, 152, 0, 0.2); color: #FF9800; }
         .risk-high { background: rgba(244, 67, 54, 0.2); color: #f44336; }
+        .risk-very-high { background: rgba(244, 67, 54, 0.28); color: #ff6b6b; }
+        .risk-info-btn { border: 0; background: transparent; cursor: pointer; padding: 0.2rem 0.35rem; font: inherit; }
 
         .pool-actions {
             display: flex;
@@ -1622,6 +1627,7 @@
                         <option value="low">Low Risk</option>
                         <option value="medium">Medium Risk</option>
                         <option value="high">High Risk</option>
+                        <option value="very-high">Very High Risk</option>
                     </select>
                 </div>
                 <div class="filter-group">
@@ -1724,9 +1730,19 @@
                 </div>
                 <div class="form-actions">
                     <button class="btn btn-secondary" id="cancelInvestment">Cancel</button>
-                    <button class="btn btn-primary" id="confirmInvestment">Proceed to Demo Checkout</button>
+                    <button class="btn btn-primary" id="confirmInvestment">Proceed to Checkout</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Demo Checkout Modal -->
+    <div class="modal-overlay" id="riskScoreModal">
+        <div class="modal">
+            <button class="close-modal" id="closeRiskScoreModal">&times;</button>
+            <h2 class="modal-title" id="riskScoreModalTitle">Risk Score Breakdown</h2>
+            <p class="checkout-notice">Higher scores indicate higher risk. Required invoice verification and documents are eligibility checks, not risk points.</p>
+            <div class="checkout-summary" id="riskScoreBreakdown"></div>
         </div>
     </div>
 
@@ -1734,7 +1750,7 @@
     <div class="modal-overlay" id="demoCheckoutModal">
         <div class="modal checkout-modal">
             <button class="close-modal" id="closeDemoCheckout">&times;</button>
-            <h2 class="modal-title"><i class="fas fa-lock"></i> Demo Checkout</h2>
+            <h2 class="modal-title"><i class="fas fa-lock"></i> Checkout</h2>
             <p class="checkout-notice"><i class="fas fa-flask"></i> Demo environment — no real payment will be processed or stored.</p>
 
             <div class="checkout-summary" id="checkoutSummary"></div>
@@ -1826,6 +1842,15 @@
     </script>
 <script>
 // Fixed Investment Chatbot Class
+// Full-repayment ROI: an investor funds the discounted amount and receives
+// their proportional invoice repayment. Platform fees are charged to the
+// fundraising business and therefore do not reduce this investor ROI.
+function calculateExpectedROI(discountPercent) {
+    const discount = Number(discountPercent);
+    if (!Number.isFinite(discount) || discount <= 0 || discount >= 100) return 0;
+    return (discount / (100 - discount)) * 100;
+}
+
 class InvestmentChatbot {
     constructor() {
         this.conversationHistory = [];
@@ -1885,11 +1910,11 @@ class InvestmentChatbot {
         }
         
         if (lowerMessage.includes('risk') || lowerMessage.includes('safe')) {
-            const lowRiskPools = pools.filter(pool => pool.riskScore < 40);
+            const lowRiskPools = pools.filter(pool => pool.riskScore <= 24);
             if (lowRiskPools.length > 0) {
                 let response = "🔎 **Low-Risk Pools Summary:**\n\n";
                 lowRiskPools.forEach(pool => {
-                    const roi = (pool.avgDiscountRate * 0.8).toFixed(1);
+                    const roi = calculateExpectedROI(pool.avgDiscountRate).toFixed(1);
                     response += `• **${pool.businessName}**\n`;
                     response += `  • Risk Score: ${pool.riskScore}/100\n`;
                     response += `  • Estimated ROI: ${roi}%\n`;
@@ -1906,7 +1931,7 @@ class InvestmentChatbot {
                 let response = "🔍 **Top Pool Comparison:**\n\n";
                 pools.slice(0, 3).forEach(pool => {
                     const riskInfo = window.marketplace.getRiskLevel(pool.riskScore);
-                    const roi = (pool.avgDiscountRate * 0.8).toFixed(1);
+                    const roi = calculateExpectedROI(pool.avgDiscountRate).toFixed(1);
                     response += `• **${pool.businessName}**\n`;
                     response += `  • Risk Rating: ${riskInfo.label} (${pool.riskScore}/100)\n`;
                     response += `  • ROI Estimate: ${roi}%\n`;
@@ -1918,9 +1943,9 @@ class InvestmentChatbot {
                 return `• **${pools[0].businessName}**\n  • Available shares: ${pools[0].availableShares}\n  • Share price: AED ${pools[0].sharePrice}\n  • Risk Score: ${pools[0].riskScore}/100`;
             }
         } else if (lowerMessage.includes('roi') || lowerMessage.includes('return')) {
-            const avgROI = pools.reduce((sum, pool) => sum + (pool.avgDiscountRate * 0.8), 0) / pools.length;
-            const maxROI = Math.max(...pools.map(pool => pool.avgDiscountRate * 0.8));
-            const minROI = Math.min(...pools.map(pool => pool.avgDiscountRate * 0.8));
+            const avgROI = pools.reduce((sum, pool) => sum + calculateExpectedROI(pool.avgDiscountRate), 0) / pools.length;
+            const maxROI = Math.max(...pools.map(pool => calculateExpectedROI(pool.avgDiscountRate)));
+            const minROI = Math.min(...pools.map(pool => calculateExpectedROI(pool.avgDiscountRate)));
             
             return `📊 **ROI Analytics:**\n\n• Average estimated ROI: ${avgROI.toFixed(1)}%\n• Highest estimated ROI: ${maxROI.toFixed(1)}%\n• Lowest estimated ROI: ${minROI.toFixed(1)}%\n• Total available pools: ${pools.length}\n\nROI estimates are derived from invoice discount rates, pool structure, and current marketplace risk profiles.`;
         } else if (lowerMessage.includes('trend') || lowerMessage.includes('market')) {
@@ -1932,42 +1957,22 @@ class InvestmentChatbot {
 
     async callGPTAPI(userMessage) {
         const marketplaceContext = this.getMarketplaceContext();
-        const apiKey = 'AIzaSyB6YPlxwAZKOSiCuoPSjjgmUXSEwPWiamM';
 
         try {
-            const systemPrompt = 'You are DirhamFlow AI assistant that helps analyze invoice-backed investment pools.';
-            const combinedPrompt = `${systemPrompt}\n\nMarketplace Context:\n${marketplaceContext}\n\nUser: ${userMessage}`;
-
-            const payload = {
-                contents: [{
-                    parts: [{
-                        text: combinedPrompt
-                    }]
-                }],
-                generationConfig: {
-                    temperature: 0.3,
-                    maxOutputTokens: 800,
-                    topP: 0.8,
-                    topK: 10
-                }
-            };
-
-            const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`, {
+            const resp = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({ message: userMessage, context: marketplaceContext })
             });
 
             if (!resp.ok) {
                 const txt = await resp.text();
-                throw new Error(`Gemini API error ${resp.status}: ${txt}`);
+                throw new Error(`Chat service error ${resp.status}: ${txt}`);
             }
 
             const data = await resp.json();
 
-            const botResponse = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
-                ? data.candidates[0].content.parts[0].text
-                : '';
+            const botResponse = data.reply || '';
 
             this.conversationHistory.push({ role: 'user', content: userMessage });
             this.conversationHistory.push({ role: 'assistant', content: botResponse });
@@ -2003,7 +2008,7 @@ class InvestmentChatbot {
             context += `  - Available Shares: ${pool.availableShares}\n`;
             context += `  - Share Price: AED ${pool.sharePrice}\n`;
             context += `  - Risk Level: ${riskInfo.label} (${pool.riskScore}/100)\n`;
-            context += `  - Expected ROI: ${(pool.avgDiscountRate * 0.8).toFixed(1)}%\n`;
+            context += `  - Expected ROI: ${calculateExpectedROI(pool.avgDiscountRate).toFixed(1)}%\n`;
             context += `  - Status: ${pool.status}\n\n`;
         });
         
@@ -2331,10 +2336,14 @@ document.addEventListener('DOMContentLoaded', function() {
                             totalInvoiceValue: pool.totalInvoiceValue,
                             avgDiscountRate: pool.avgDiscountRate,
                             riskScore: pool.riskScore,
+                            riskLevel: pool.riskLevel,
+                            riskBreakdown: pool.riskBreakdown,
                             avgRepaymentDays: pool.avgRepaymentDays,
                             availableShares: pool.availableShares,
                             sharePrice: pool.sharePrice,
-                            status: pool.status
+                            status: pool.status,
+                            fundingTarget: pool.poolData.fundingTarget || pool.poolData.advanceAmount,
+                            platformFee: pool.poolData.platformOriginationFee || 0
                         },
                         business: {
                             industry: pool.sellerUser.industry,
@@ -2352,8 +2361,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         investorProfile: await this.getInvestorProfile()
                     };
 
-                    // Call Gemini API directly
-                    const analysis = await this.callGeminiAnalysis(analysisData);
+                    const analysis = await this.callAnalysisAPI(analysisData);
                     if (analysis) {
                         this.displayAIAnalysis(analysis, pool);
                     } else {
@@ -2367,80 +2375,23 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             async getInvestorProfile() {
-                const userSnapshot = await database.ref('users/' + this.currentUserUid).once('value');
+                const [userSnapshot, investmentsSnapshot] = await Promise.all([
+                    database.ref('users/' + this.currentUserUid).once('value'),
+                    database.ref('investments').orderByChild('investorUid').equalTo(this.currentUserUid).once('value')
+                ]);
                 const userData = userSnapshot.val();
+                const activeExposure = Object.values(investmentsSnapshot.val() || {})
+                    .filter(investment => investment.status === 'active')
+                    .reduce((sum, investment) => sum + (Number(investment.amount) || 0), 0);
                 return {
                     riskLevel: userData.riskLevel || 'medium',
-                    investmentRange: userData.investmentRange || '10000-50000'
+                    investmentRange: userData.investmentRange || '10000-50000',
+                    activeExposure
                 };
             }
 
-            async callGeminiAnalysis(analysisData) {
-                const apiKey = 'AIzaSyB6YPlxwAZKOSiCuoPSjjgmUXSEwPWiamM';
-                try {
-                    const prompt = this.createAnalysisPrompt(analysisData);
-                    const payload = {
-                        contents: [{
-                            parts: [{
-                                text: prompt
-                            }]
-                        }],
-                        generationConfig: {
-                            temperature: 0.3,
-                            maxOutputTokens: 1000,
-                            topP: 0.8,
-                            topK: 10
-                        }
-                    };
-                    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent?key=${apiKey}`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(payload)
-                    });
-
-                    if (!resp.ok) {
-                        const txt = await resp.text();
-                        throw new Error(`Gemini API error ${resp.status}: ${txt}`);
-                    }
-
-                    const data = await resp.json();
-                    const rawResponse = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
-                        ? data.candidates[0].content.parts[0].text
-                        : '';
-
-                    console.log('Raw Gemini response:', rawResponse);
-
-                    // Parse JSON from response - handle markdown code blocks and plain JSON
-                    let jsonStr = rawResponse;
-                    
-                    // Remove markdown code blocks if present
-                    if (jsonStr.includes('```json')) {
-                        jsonStr = jsonStr.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-                    } else if (jsonStr.includes('```')) {
-                        jsonStr = jsonStr.replace(/```\n?/g, '');
-                    }
-                    
-                    jsonStr = jsonStr.trim();
-                    
-                    // Try to extract JSON object
-                    const startIdx = jsonStr.indexOf('{');
-                    const endIdx = jsonStr.lastIndexOf('}');
-                    
-                    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
-                        jsonStr = jsonStr.substring(startIdx, endIdx + 1);
-                        const analysis = JSON.parse(jsonStr);
-                        return analysis;
-                    } else {
-                        throw new Error(`No JSON object found in response: ${rawResponse.substring(0, 200)}`);
-                    }
-                } catch (err) {
-                    console.error('Gemini Analysis error:', err);
-                    return null;
-                }
-            }
-
-            async callOpenAI(/*apiKey,*/ analysisData) {
-                // Proxy analysis request through server-side endpoint to keep API key secret
+            async callAnalysisAPI(analysisData) {
+                // Proxy analysis through the server-side endpoint so the Gemini key remains private.
                 try {
                     const resp = await fetch('/api/analysis', {
                         method: 'POST',
@@ -2450,6 +2401,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     if (!resp.ok) {
                         const txt = await resp.text();
+                        if (resp.status === 405) {
+                            throw new Error('AI Analysis needs the Vercel development server. Run "npm run dev" and open the app from that server instead of Live Server.');
+                        }
                         throw new Error(`Analysis service error ${resp.status}: ${txt}`);
                     }
 
@@ -2459,9 +2413,25 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (result.error) throw new Error(result.error);
                     throw new Error('Unknown analysis error');
                 } catch (err) {
-                    console.error('callOpenAI error:', err);
+                    console.error('Analysis API error:', err);
                     throw err;
                 }
+            }
+
+            createAnalysisPromptV2(analysisData) {
+                return `Return ONLY valid JSON with this exact structure:
+{
+  "summary":"one concise evidence-based summary",
+  "riskFactors":["up to 3 supplied-data facts"],
+  "strengths":["up to 3 supplied-data facts"],
+  "considerations":["up to 3 neutral considerations"],
+  "dataLimitations":["missing data that prevents a conclusion"]
+}
+Use only the supplied facts. Do not create a second score, give buy/sell advice, claim market research, or invent buyer credit history.
+Pool: ${analysisData.pool.businessName}; invoice value AED ${analysisData.pool.totalInvoiceValue}; funding target AED ${analysisData.pool.fundingTarget}; discount ${analysisData.pool.avgDiscountRate}%; repayment days ${analysisData.pool.avgRepaymentDays}; share price AED ${analysisData.pool.sharePrice}; platform fee AED ${analysisData.pool.platformFee}.
+Authoritative Risk Score: ${analysisData.pool.riskScore}/100 (${analysisData.pool.riskLevel}). Breakdown: ${JSON.stringify(analysisData.pool.riskBreakdown || [])}.
+Invoices: ${JSON.stringify(analysisData.invoices)}.
+Investor profile: ${JSON.stringify(analysisData.investorProfile)}.`;
             }
 
             createAnalysisPrompt(analysisData) {
@@ -2510,7 +2480,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <h3>AI Analysis in Progress</h3>
                         <p>Analyzing ${pool.businessName}...</p>
                         <p style="font-size: 0.9rem; color: var(--text-light);">
-                            Evaluating risk factors, market trends, and investment potential
+                            Evaluating supplied pool facts, risk factors, and data limitations
                         </p>
                     </div>
                 `;
@@ -2525,29 +2495,23 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 // Set default values if missing
+                const listOrFallback = (value, fallback) => Array.isArray(value) && value.length ? value : fallback;
                 const safeAnalysis = {
-                    score: analysis.score || 5,
-                    recommendation: analysis.recommendation || 'Hold',
-                    riskFactors: analysis.riskFactors || ['No risk factors analyzed'],
-                    strengths: analysis.strengths || ['No strengths analyzed'],
-                    marketInsights: analysis.marketInsights || 'No market insights available',
-                    detailedAnalysis: analysis.detailedAnalysis || 'No detailed analysis available'
+                    riskFactors: listOrFallback(analysis.riskFactors, ['No risk factors analyzed']),
+                    strengths: listOrFallback(analysis.strengths, ['No strengths analyzed']),
+                    considerations: listOrFallback(analysis.considerations, ['Review the invoice documents and repayment timing.']),
+                    dataLimitations: listOrFallback(analysis.dataLimitations, ['No external credit or buyer-payment data is included.']),
+                    summary: analysis.summary || 'No evidence-based summary is available.'
                 };
-
-                const scoreClass = safeAnalysis.score >= 8 ? 'score-excellent' : 
-                                safeAnalysis.score >= 5 ? 'score-good' : 'score-poor';
-                
-                const recommendationClass = `recommendation-badge recommendation-${safeAnalysis.recommendation.toLowerCase().replace(' ', '-')}`;
 
                 document.getElementById('aiAnalysisContent').innerHTML = `
                     <div class="analysis-section">
-                        <div class="analysis-score ${scoreClass}">${safeAnalysis.score}/10</div>
-                        <div class="${recommendationClass}">${safeAnalysis.recommendation}</div>
+                        <h4>Pool Risk Score: ${pool.riskScore}/100</h4>
+                        <p>${safeAnalysis.summary}</p>
                     </div>
-
                     <div class="analysis-section">
                         <h4>📊 Investment Analysis</h4>
-                        <p>${safeAnalysis.detailedAnalysis}</p>
+                        <ul class="risk-factors">${safeAnalysis.considerations.map(item => `<li>${item}</li>`).join('')}</ul>
                     </div>
 
                     <div class="analysis-section">
@@ -2566,9 +2530,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     <div class="analysis-section">
                         <h4>🌐 Market Insights</h4>
-                        <p>${safeAnalysis.marketInsights}</p>
+                        <ul class="risk-factors">${safeAnalysis.dataLimitations.map(item => `<li>${item}</li>`).join('')}</ul>
                     </div>
                 `;
+                const analysisHeadings = document.querySelectorAll('#aiAnalysisContent .analysis-section h4');
+                if (analysisHeadings[1]) analysisHeadings[1].textContent = 'Considerations';
+                if (analysisHeadings[4]) analysisHeadings[4].textContent = 'Data Limitations';
 
                 // Show view investment button
                 document.getElementById('viewInvestmentAfterAnalysis').style.display = 'inline-block';
@@ -2614,13 +2581,14 @@ hideAiAnalysisModal() {
                 showLoading('Processing investment opportunities...');
                 
                 // Load all data in parallel
-                const [invoices, pools, users] = await Promise.all([
+                const [invoices, pools, users, investments] = await Promise.all([
                     this.fetchAllInvoices(),
                     this.fetchAllPools(),
-                    this.fetchAllUsers()
+                    this.fetchAllUsers(),
+                    this.fetchAllInvestments()
                 ]);
 
-                this.processBusinessPools(invoices, pools, users);
+                this.processBusinessPools(invoices, pools, users, investments);
                 this.renderBusinessPools();
 
                 // Hide loading after a short delay to ensure smooth transition
@@ -2669,11 +2637,19 @@ hideAiAnalysisModal() {
                 });
             }
 
-            processBusinessPools(invoices, pools, users) {
+            async fetchAllInvestments() {
+                const snapshot = await database.ref('investments').once('value');
+                return Object.entries(snapshot.val() || {}).map(([id, investment]) => ({ id, ...investment }));
+            }
+
+            processBusinessPools(invoices, pools, users, investments) {
                 this.businessPools.clear();
 
                 // Process each pool individually instead of grouping by seller
                 pools.forEach(pool => {
+                    // Repaid pools are closed opportunities and must never be
+                    // offered to new investors in the marketplace.
+                    if (pool.status === 'paid') return;
                     const sellerUser = users.find(user => user.id === pool.sellerUid);
                     
                     if (!sellerUser || !pool.invoiceIds) return;
@@ -2690,7 +2666,7 @@ hideAiAnalysisModal() {
                         }
                     });
 
-                    if (poolInvoices.length === 0) return;
+                    if (poolInvoices.length === 0 || poolInvoices.some(invoice => invoice.status === 'paid')) return;
 
                     // Calculate pool-specific metrics
                     const avgDiscountRate = pool.discountPercent || 15;
@@ -2704,23 +2680,32 @@ hideAiAnalysisModal() {
                     }, 0) / poolInvoices.length;
                     
                     // Generate AI Risk Score for this pool
-                    const riskScore = this.calculateRiskScore(poolInvoices, sellerUser);
+                    const riskAssessment = this.calculateRiskScore(poolInvoices, pool, investments);
+                    const riskScore = riskAssessment.score;
                     
-                    // Calculate available shares for this specific pool
-                    // Consistent share/price calculation:
-                    // - define a SHARE_UNIT (base unit, AED 1000)
-                    // - totalShares = floor(advanceAmount / SHARE_UNIT)
-                    // - sharePrice = round(advanceAmount / totalShares) so the full advance amount is distributed across shares
-                    // - fundedShares = floor(fundedAmount / sharePrice)
-                    // - availableShares = totalShares - fundedShares
+                    // Version 2 pools have equal, persisted share prices. Keep
+                    // Version 1 residual-share pools and older pools compatible.
                     const advanceAmount = pool.advanceAmount || (totalInvoiceValue * (1 - (pool.discountPercent || 15) / 100));
                     const SHARE_UNIT = 1000;
-
-                    // Ensure we have at least 1 share even for small amounts
-                    const totalShares = Math.max(1, Math.ceil(advanceAmount / SHARE_UNIT));
-                    const sharePrice = Math.ceil(advanceAmount / totalShares); // Use ceil to ensure full coverage
-                    const fundedShares = Math.floor((pool.fundedAmount || 0) / sharePrice);
-                    const availableShares = Math.max(0, totalShares - fundedShares);
+                    const hasEqualShareStructure = pool.shareStructureVersion === 2
+                        && Number.isFinite(Number(pool.totalShares));
+                    const hasResidualShareStructure = pool.shareStructureVersion === 1
+                        && Number.isFinite(Number(pool.totalShares));
+                    const hasFixedShareStructure = hasEqualShareStructure || hasResidualShareStructure;
+                    const totalShares = hasFixedShareStructure
+                        ? Number(pool.totalShares)
+                        : Math.max(1, Math.ceil(advanceAmount / SHARE_UNIT));
+                    const sharePrice = hasEqualShareStructure
+                        ? Number(pool.sharePrice)
+                        : hasResidualShareStructure
+                        ? Number(pool.shareUnit || SHARE_UNIT)
+                        : Math.ceil(advanceAmount / totalShares);
+                    const fundedShares = hasFixedShareStructure
+                        ? 0
+                        : Math.floor((Number(pool.fundedAmount) || 0) / sharePrice);
+                    const availableShares = hasFixedShareStructure
+                        ? Math.max(0, Number(pool.availableShares))
+                        : Math.max(0, totalShares - fundedShares);
 
                     // Use pool's actual status
                     const status = pool.status || 'listed';
@@ -2739,11 +2724,18 @@ hideAiAnalysisModal() {
                         totalInvoiceValue,
                         avgDiscountRate,
                         riskScore,
+                        riskLevel: riskAssessment.level,
+                        riskBreakdown: riskAssessment.breakdown,
                         avgRepaymentDays: Math.round(avgRepaymentDays),
                         availableShares: availableShares,
                         fundedAmount: pool.fundedAmount || 0,
                         totalShares: totalShares,
                         sharePrice: sharePrice,
+                        shareStructureVersion: hasEqualShareStructure ? 2 : hasResidualShareStructure ? 1 : null,
+                        shareUnit: hasResidualShareStructure ? Number(pool.shareUnit || SHARE_UNIT) : sharePrice,
+                        availableStandardShares: hasResidualShareStructure ? Math.max(0, Number(pool.availableStandardShares || 0)) : availableShares,
+                        residualShareAmount: hasResidualShareStructure ? Number(pool.residualShareAmount || 0) : 0,
+                        residualShareAvailable: hasResidualShareStructure ? pool.residualShareAvailable === true : false,
                         status,
                         sellerUser,
                         invoices: poolInvoices,
@@ -2752,56 +2744,46 @@ hideAiAnalysisModal() {
                 });
             }
 
-            calculateRiskScore(invoices, sellerUser) {
-                // Enhanced risk scoring algorithm using invoice metadata and PDF documentation availability.
-                let score = 50;
-                const numInvoices = invoices.length;
-                const totalAmount = invoices.reduce((sum, invoice) => sum + (invoice.amount || 0), 0);
-                const avgInvoiceAmount = numInvoices ? totalAmount / numInvoices : 0;
-                const pdfCount = invoices.filter(invoice => invoice.pdfStorageUrl).length;
-                const hasPdfCoverage = pdfCount === numInvoices;
+            calculateRiskScore(invoices, pool, investments) {
+                const totalAmount = invoices.reduce((sum, invoice) => sum + (Number(invoice.amount) || 0), 0);
+                const buyerKeys = new Set(invoices.map(invoice => invoice.buyerEmail || invoice.buyerName).filter(Boolean));
+                const largestInvoice = Math.max(0, ...invoices.map(invoice => Number(invoice.amount) || 0));
+                const largestShare = totalAmount ? largestInvoice / totalAmount : 1;
+                const days = invoices.map(invoice => Math.max(0, Math.ceil((new Date(invoice.dueDate) - new Date()) / 86400000))).filter(Number.isFinite);
+                const averageDays = days.length ? days.reduce((sum, value) => sum + value, 0) / days.length : 91;
+                const priorInvestments = investments.filter(investment => investment.sellerUid === pool.sellerUid && investment.poolId !== pool.id);
+                const hasDefault = priorInvestments.some(investment => investment.status === 'defaulted');
+                const hasLateRepayment = priorInvestments.some(investment => investment.status === 'paid' && investment.repaidAt && investment.repaymentDate && new Date(investment.repaidAt) > new Date(investment.repaymentDate));
+                const hasPaidHistory = priorInvestments.some(investment => investment.status === 'paid');
+                const breakdown = [];
+                const add = (label, points, detail) => breakdown.push({ label, points, detail });
 
-                if (numInvoices < 2) {
-                    score -= 15;
-                } else if (numInvoices <= 4) {
-                    score -= 5;
-                } else {
-                    score += 10;
-                }
+                if (hasDefault) add('Previous repayment history', 30, 'A prior investment is marked defaulted.');
+                else if (hasLateRepayment) add('Previous repayment history', 20, 'A prior repayment was recorded after its due date.');
+                else if (!hasPaidHistory) add('Previous repayment history', 10, 'No completed repayment history is available yet.');
+                else add('Previous repayment history', 0, 'Previous investments were repaid without a recorded late payment.');
 
-                if (avgInvoiceAmount > 80000) score -= 10;
-                else if (avgInvoiceAmount < 20000) score += 5;
+                const buyerPoints = buyerKeys.size >= 3 ? 0 : buyerKeys.size === 2 ? 10 : 25;
+                add('Buyer concentration', buyerPoints, buyerKeys.size >= 3 ? 'Funding is spread across 3 or more buyers.' : buyerKeys.size === 2 ? 'The pool depends on 2 buyers.' : 'The pool depends on 1 buyer.');
 
-                const dueDateImpact = invoices.reduce((sum, invoice) => {
-                    if (!invoice.dueDate) return sum;
-                    const dueDate = new Date(invoice.dueDate);
-                    const daysUntilDue = Math.round((dueDate - new Date()) / 86400000);
-                    if (Number.isNaN(daysUntilDue)) return sum;
-                    if (daysUntilDue <= 14) return sum + 8;
-                    if (daysUntilDue <= 30) return sum + 5;
-                    if (daysUntilDue <= 60) return sum + 2;
-                    if (daysUntilDue > 90) return sum - 5;
-                    return sum;
-                }, 0);
-                if (numInvoices) score += Math.round(dueDateImpact / numInvoices);
+                const sizePoints = largestShare < 0.35 ? 0 : largestShare <= 0.60 ? 10 : 20;
+                add('Invoice-size concentration', sizePoints, `Largest invoice is ${(largestShare * 100).toFixed(0)}% of pool value.`);
 
-                if (sellerUser.businessType === 'LLC') score += 5;
-                if (sellerUser.industry === 'Technology') score += 5;
-                if (sellerUser.monthlyInvoicing > 100000) score += 10;
-                else if (sellerUser.monthlyInvoicing > 50000) score += 5;
-                else if (sellerUser.monthlyInvoicing && sellerUser.monthlyInvoicing < 20000) score -= 5;
+                const countPoints = invoices.length >= 5 ? 0 : invoices.length >= 3 ? 5 : invoices.length === 2 ? 10 : 15;
+                add('Invoice diversification', countPoints, `${invoices.length} invoice${invoices.length === 1 ? '' : 's'} in this pool.`);
 
-                if (hasPdfCoverage) score += 10;
-                else if (pdfCount >= numInvoices / 2) score += 3;
+                const timingPoints = averageDays <= 30 ? 0 : averageDays <= 60 ? 4 : averageDays <= 90 ? 7 : 10;
+                add('Repayment timing', timingPoints, `Average invoice due in ${Math.round(averageDays)} days.`);
 
-                score = Math.max(0, Math.min(100, score));
-                return Math.round(score);
+                const score = Math.min(100, breakdown.reduce((sum, factor) => sum + factor.points, 0));
+                return { score, level: this.getRiskLevel(score).level, breakdown };
             }
 
             getRiskLevel(score) {
-                if (score >= 70) return { level: 'low', label: 'Low Risk' };
-                if (score >= 40) return { level: 'medium', label: 'Medium Risk' };
-                return { level: 'high', label: 'High Risk' };
+                if (score <= 24) return { level: 'low', label: 'Low Risk' };
+                if (score <= 49) return { level: 'medium', label: 'Medium Risk' };
+                if (score <= 74) return { level: 'high', label: 'High Risk' };
+                return { level: 'very-high', label: 'Very High Risk' };
             }
 
             renderBusinessPools() {
@@ -2845,10 +2827,10 @@ hideAiAnalysisModal() {
                                 <div style="font-size: 0.9rem; color: var(--text-light); margin-top: 0.2rem;">
                                     by ${pool.companyName}
                                 </div>
-                                <span class="risk-score risk-${riskInfo.level}">
+                                <button class="risk-score risk-${riskInfo.level} risk-info-btn" data-pool-key="${poolKey}" title="View risk score calculation">
                                     <i class="fas fa-${riskInfo.level === 'low' ? 'shield-alt' : riskInfo.level === 'medium' ? 'exclamation-triangle' : 'exclamation-circle'}"></i>
-                                    ${riskInfo.label}
-                                </span>
+                                    ${riskInfo.label} · ${pool.riskScore}/100
+                                </button>
                             </div>
                             <span class="status-badge status-${pool.status}">${pool.status}</span>
                         </div>
@@ -2871,11 +2853,6 @@ hideAiAnalysisModal() {
                             </div>
                         </div>
                         <div class="pool-actions">
-                            <div>
-                                <span style="font-size: 0.9rem; color: var(--text-light);">
-                                    Risk Score: <strong>${pool.riskScore}/100</strong>
-                                </span>
-                            </div>
                             <div style="display: flex; gap: 0.5rem; align-items: center;">
                                 ${aiAnalystButton}
                                 ${investButtonHtml}
@@ -2928,6 +2905,20 @@ hideAiAnalysisModal() {
                         this.analyzeWithAI(poolKey);
                     });
                 });
+                document.querySelectorAll('.risk-info-btn').forEach(button => {
+                    button.addEventListener('click', event => this.showRiskScoreBreakdown(event.currentTarget.dataset.poolKey));
+                });
+            }
+
+            showRiskScoreBreakdown(poolKey) {
+                const pool = this.businessPools.get(poolKey);
+                if (!pool) return;
+                const riskInfo = this.getRiskLevel(pool.riskScore);
+                document.getElementById('riskScoreModalTitle').textContent = `Risk Score: ${pool.riskScore}/100 — ${riskInfo.label}`;
+                document.getElementById('riskScoreBreakdown').innerHTML = (pool.riskBreakdown || []).map(factor => `
+                    <div class="checkout-summary-row"><span><strong>${factor.label}</strong><br><small>${factor.detail}</small></span><strong>+${factor.points}</strong></div>
+                `).join('') + `<div class="checkout-summary-row checkout-summary-total"><span>Total Risk Score</span><strong>${pool.riskScore}/100</strong></div>`;
+                document.getElementById('riskScoreModal').classList.add('active');
             }
 
             async showInvestmentModal(poolKey) {
@@ -2982,9 +2973,11 @@ hideAiAnalysisModal() {
                 
                 // Populate investment details
                 const investmentDetails = document.getElementById('investmentDetails');
-                // Use the precomputed, consistent sharePrice and totalShares stored earlier
                 const sharePrice = pool.sharePrice || 1000;
-                const expectedROI = pool.avgDiscountRate * 0.8; // Simplified calculation
+                const residualNotice = pool.shareStructureVersion === 1 && pool.residualShareAvailable
+                    ? `<div class="investment-detail"><div class="investment-value">AED ${pool.residualShareAmount.toLocaleString()}</div><div class="investment-label">Final Residual Share</div></div>`
+                    : '';
+                const expectedROI = calculateExpectedROI(pool.avgDiscountRate);
                 
                 investmentDetails.innerHTML = `
                     <div class="investment-detail">
@@ -3003,6 +2996,7 @@ hideAiAnalysisModal() {
                         <div class="investment-value">${pool.availableShares}</div>
                         <div class="investment-label">Available Shares</div>
                     </div>
+                    ${residualNotice}
                 `;
                 
                 // Populate invoice breakdown
@@ -3041,21 +3035,23 @@ hideAiAnalysisModal() {
                 const investmentAmountInput = document.getElementById('investmentAmount');
                 const onShareCountChange = (e) => {
                     const shares = Math.max(0, parseInt(e.target.value) || 0);
-                    const sp = this.selectedPool.sharePrice || 1000;
                     const maxShares = this.selectedPool.availableShares || 0;
                     if (shares > maxShares) {
-                        investmentAmountInput.value = sp * maxShares;
                         shareCountInput.value = maxShares;
+                        const maximumQuote = this.getInvestmentQuote(this.selectedPool, maxShares);
+                        investmentAmountInput.value = maximumQuote.totalInvestment;
                         this.showToast(`Maximum ${maxShares} shares available`, 'info');
                         return;
                     }
-                    investmentAmountInput.value = sp * shares;
+                    const quote = this.getInvestmentQuote(this.selectedPool, shares);
+                    investmentAmountInput.value = quote ? quote.totalInvestment : 0;
                 };
                 shareCountInput.removeEventListener('input', shareCountInput._handler || (()=>{}));
                 shareCountInput._handler = onShareCountChange;
                 shareCountInput.addEventListener('input', shareCountInput._handler);
 
                 const onInvestmentAmountChange = (e) => {
+                    if (this.selectedPool.shareStructureVersion) return;
                     const amount = Math.max(0, parseInt(e.target.value) || 0);
                     const sp = this.selectedPool.sharePrice || 1000;
                     const maxShares = this.selectedPool.availableShares || 0;
@@ -3072,6 +3068,7 @@ hideAiAnalysisModal() {
                 investmentAmountInput.removeEventListener('input', investmentAmountInput._handler || (()=>{}));
                 investmentAmountInput._handler = onInvestmentAmountChange;
                 investmentAmountInput.addEventListener('input', investmentAmountInput._handler);
+                investmentAmountInput.readOnly = Boolean(pool.shareStructureVersion);
 
                 // Show modal
                 document.getElementById('investmentModal').classList.add('active');
@@ -3104,6 +3101,8 @@ hideAiAnalysisModal() {
                         invoice_uploaded: 'Invoice uploaded',
                         invoice_verified: 'Invoice verified by admin',
                         pool_created: 'Invoice pool created',
+                        platform_fee_quoted: 'Platform fee quoted',
+                        platform_fee_accrued: 'Platform fee accrued',
                         demo_payment_completed: 'Demo payment approved',
                         shares_purchased: 'Shares purchased'
                     };
@@ -3126,11 +3125,75 @@ hideAiAnalysisModal() {
                 this.selectedPool = null;
             }
 
+            getInvestmentQuote(pool, requestedShares) {
+                const shares = Math.max(0, Number.parseInt(requestedShares, 10) || 0);
+                if (!shares || shares > (pool.availableShares || 0)) return null;
+
+                if (pool.shareStructureVersion !== 1) {
+                    const sharePrice = Number(pool.sharePrice || 1000);
+                    return {
+                        shares,
+                        standardShares: shares,
+                        residualShareIncluded: false,
+                        residualShareAmount: 0,
+                        sharePrice,
+                        totalInvestment: sharePrice * shares
+                    };
+                }
+
+                const standardShares = Math.min(shares, Math.max(0, Number(pool.availableStandardShares) || 0));
+                const residualShareIncluded = shares > standardShares;
+                if (residualShareIncluded && !pool.residualShareAvailable) return null;
+
+                const shareUnit = Number(pool.shareUnit || 1000);
+                const residualShareAmount = residualShareIncluded ? Number(pool.residualShareAmount || 0) : 0;
+                return {
+                    shares,
+                    standardShares,
+                    residualShareIncluded,
+                    residualShareAmount,
+                    sharePrice: standardShares ? shareUnit : residualShareAmount,
+                    totalInvestment: Math.round((standardShares * shareUnit + residualShareAmount) * 100) / 100
+                };
+            }
+
+            async accruePlatformFeeIfNeeded(pool) {
+                if (!pool || pool.feeStructureVersion !== 1 || pool.feeStatus !== 'accrued') return;
+
+                const feeId = `FEE_${pool.poolId}`;
+                let transitioned = false;
+                try {
+                    const result = await database.ref(`platformFees/${feeId}`).transaction(fee => {
+                        if (!fee || fee.status !== 'quoted') return;
+                        transitioned = true;
+                        return {
+                            ...fee,
+                            status: 'accrued',
+                            accruedAt: Date.now()
+                        };
+                    });
+                    if (result.committed && transitioned && window.AuditLedger) {
+                        await window.AuditLedger.record({
+                            eventType: 'platform_fee_accrued',
+                            entityType: 'platform_fee',
+                            entityId: feeId,
+                            poolId: pool.poolId,
+                            amount: Number(pool.platformOriginationFee || 0),
+                            metadata: { feeType: 'origination', status: 'accrued' }
+                        });
+                    }
+                } catch (error) {
+                    // The financial pool state remains valid; surface the sync
+                    // failure for operators without rolling back a completed investment.
+                    console.warn('Platform fee accrual could not be synchronized:', error);
+                }
+            }
+
             async startDemoCheckout() {
                 if (!this.selectedPool) return;
-                const amount = parseInt(document.getElementById('investmentAmount').value);
                 const shares = parseInt(document.getElementById('shareCount').value);
-                if (!amount || amount <= 0 || !shares || shares <= 0) {
+                const quote = this.getInvestmentQuote(this.selectedPool, shares);
+                if (!quote) {
                     this.showToast('Please enter valid investment details', 'error');
                     return;
                 }
@@ -3140,22 +3203,19 @@ hideAiAnalysisModal() {
                     this.showToast('Only investing businesses can fund invoice pools', 'error');
                     return;
                 }
-                const sharePrice = this.selectedPool.sharePrice || 1000;
-                const totalInvestment = sharePrice * shares;
-                if (shares > this.selectedPool.availableShares) {
-                    this.showToast(`Only ${this.selectedPool.availableShares} shares available`, 'error');
-                    return;
-                }
-
-                this.pendingCheckout = { shares, totalInvestment, sharePrice, userData };
+                this.pendingCheckout = { ...quote, userData };
+                const residualLine = quote.residualShareIncluded
+                    ? `<div class="checkout-summary-row"><span>Final residual share</span><strong>AED ${quote.residualShareAmount.toLocaleString()}</strong></div>`
+                    : '';
                 document.getElementById('checkoutSummary').innerHTML = `
                     <div class="checkout-summary-row"><span>Fundraising Business</span><strong>${this.selectedPool.companyName}</strong></div>
                     <div class="checkout-summary-row"><span>Invoice Pool</span><strong>${this.selectedPool.businessName}</strong></div>
                     <div class="checkout-summary-row"><span>Investing Business</span><strong>${userData.businessName || userData.fullName}</strong></div>
                     <div class="checkout-summary-row"><span>Shares</span><strong>${shares}</strong></div>
-                    <div class="checkout-summary-row"><span>Price per Share</span><strong>AED ${sharePrice.toLocaleString()}</strong></div>
-                    <div class="checkout-summary-row"><span>Expected Return</span><strong>${(this.selectedPool.avgDiscountRate * 0.8).toFixed(1)}%</strong></div>
-                    <div class="checkout-summary-row checkout-summary-total"><span>Total Demo Payment</span><strong>AED ${totalInvestment.toLocaleString()}</strong></div>
+                    <div class="checkout-summary-row"><span>${this.selectedPool.shareStructureVersion === 2 ? 'Price per Share' : 'Standard Share Value'}</span><strong>AED ${this.selectedPool.shareUnit.toLocaleString()}</strong></div>
+                    ${residualLine}
+                    <div class="checkout-summary-row"><span>Expected Return</span><strong>${calculateExpectedROI(this.selectedPool.avgDiscountRate).toFixed(1)}%</strong></div>
+                    <div class="checkout-summary-row checkout-summary-total"><span>Total Demo Payment</span><strong>AED ${quote.totalInvestment.toLocaleString()}</strong></div>
                 `;
                 document.getElementById('investmentModal').classList.remove('active');
                 document.getElementById('demoCheckoutModal').classList.add('active');
@@ -3199,10 +3259,9 @@ hideAiAnalysisModal() {
 
             async simulateInvestment(checkout = null) {
                 if (!this.selectedPool) return false;
-                const amount = checkout ? checkout.totalInvestment : parseInt(document.getElementById('investmentAmount').value);
                 const shares = checkout ? checkout.shares : parseInt(document.getElementById('shareCount').value);
-                
-                if (!amount || amount <= 0 || !shares || shares <= 0) {
+                const requestedQuote = checkout || this.getInvestmentQuote(this.selectedPool, shares);
+                if (!requestedQuote || !shares || shares <= 0) {
                     this.showToast('Please enter valid investment details', 'error');
                     return false;
                 }
@@ -3213,14 +3272,48 @@ hideAiAnalysisModal() {
                     return false;
                 }
                 
-                const sharePrice = this.selectedPool.sharePrice || 1000;
-                const totalInvestment = sharePrice * shares;
-                if (shares > this.selectedPool.availableShares) {
-                    this.showToast(`Only ${this.selectedPool.availableShares} shares available`, 'error');
-                    return false;
-                }
-
                 try {
+                    // Reserve the requested shares atomically. The transaction
+                    // recalculates the quote from current server data, so a
+                    // concurrent purchase cannot oversubscribe the pool.
+                    const poolRef = database.ref(`pools/${this.selectedPool.poolId}`);
+                    let committedQuote = null;
+                    const transactionResult = await poolRef.transaction(poolData => {
+                        if (!poolData || poolData.status === 'fully_funded') return;
+                        const currentPool = {
+                            shareStructureVersion: Number(poolData.shareStructureVersion) || null,
+                            sharePrice: Number(poolData.sharePrice || this.selectedPool.sharePrice),
+                            shareUnit: poolData.shareUnit || this.selectedPool.shareUnit,
+                            availableShares: typeof poolData.availableShares === 'number' ? poolData.availableShares : this.selectedPool.availableShares,
+                            availableStandardShares: typeof poolData.availableStandardShares === 'number' ? poolData.availableStandardShares : this.selectedPool.availableStandardShares,
+                            residualShareAmount: poolData.residualShareAmount || 0,
+                            residualShareAvailable: poolData.residualShareAvailable === true
+                        };
+                        const quote = this.getInvestmentQuote(currentPool, shares);
+                        if (!quote || quote.totalInvestment !== requestedQuote.totalInvestment) return;
+
+                        const nextAvailableShares = currentPool.availableShares - quote.shares;
+                        poolData.fundedAmount = Math.round(((Number(poolData.fundedAmount) || 0) + quote.totalInvestment) * 100) / 100;
+                        poolData.availableShares = nextAvailableShares;
+                        if (poolData.shareStructureVersion === 1) {
+                            poolData.availableStandardShares = Math.max(0, currentPool.availableStandardShares - quote.standardShares);
+                            if (quote.residualShareIncluded) poolData.residualShareAvailable = false;
+                        }
+                        poolData.status = nextAvailableShares <= 0 ? 'fully_funded' : 'partially_funded';
+                        if (nextAvailableShares <= 0 && poolData.feeStructureVersion === 1 && poolData.feeStatus === 'quoted') {
+                            poolData.feeStatus = 'accrued';
+                            poolData.feeAccruedAt = Date.now();
+                        }
+                        committedQuote = quote;
+                        return poolData;
+                    });
+                    if (!transactionResult.committed || !committedQuote) {
+                        this.showToast('This pool changed before checkout. Please review the available shares and try again.', 'error');
+                        return false;
+                    }
+
+                    const totalInvestment = committedQuote.totalInvestment;
+                    const sharePrice = committedQuote.sharePrice;
                     // Keep existing field names for database compatibility; values represent the investing business.
                     const investmentId = `INV_${Date.now()}`;
                     const investmentData = {
@@ -3235,52 +3328,39 @@ hideAiAnalysisModal() {
                         amount: totalInvestment,
                         shares: shares,
                         sharePrice: sharePrice,
+                        standardShares: committedQuote.standardShares,
+                        residualShareIncluded: committedQuote.residualShareIncluded,
+                        residualShareAmount: committedQuote.residualShareAmount,
                         status: 'active',
                         createdAt: new Date().toISOString(),
-                        expectedROI: this.selectedPool.avgDiscountRate * 0.8,
+                        expectedROI: calculateExpectedROI(this.selectedPool.avgDiscountRate),
                         repaymentDate: new Date(Date.now() + this.selectedPool.avgRepaymentDays * 24 * 60 * 60 * 1000).toISOString()
                     };
                     
-                    // Save investment to Firebase
+                    // The pool reservation has already been committed atomically.
                     await database.ref(`investments/${investmentId}`).set(investmentData);
-                    
-                    // Update the specific pool in Firebase
-                    const poolRef = database.ref(`pools/${this.selectedPool.poolId}`);
-                    const poolSnapshot = await poolRef.once('value');
-                    const poolData = poolSnapshot.val();
-                    
-                    if (poolData) {
-                        // Calculate new values
-                        const currentFundedAmount = poolData.fundedAmount || 0;
-                        const currentAvailableShares = (typeof poolData.availableShares !== 'undefined') ? poolData.availableShares : this.selectedPool.availableShares;
-                        
-                        const newFundedAmount = currentFundedAmount + totalInvestment;
-                        const newAvailableShares = Math.max(0, currentAvailableShares - shares);
-                        
-                        // Determine new status
-                        let newStatus = poolData.status;
-                        if (newAvailableShares <= 0) {
-                            newStatus = 'fully_funded';
-                        } else if (newAvailableShares < currentAvailableShares) {
-                            newStatus = 'partially_funded';
-                        }
-                        
-                        // Update the pool in Firebase
-                        await poolRef.update({
-                            fundedAmount: newFundedAmount,
-                            availableShares: newAvailableShares,
-                            status: newStatus
+                    const committedPool = transactionResult.snapshot.val();
+                    await this.accruePlatformFeeIfNeeded(committedPool);
+                    if (committedPool.status === 'fully_funded') {
+                        const disbursementId = `DISB_${this.selectedPool.poolId}`;
+                        await database.ref(`disbursements/${disbursementId}`).transaction(existing => existing || {
+                            disbursementId,
+                            poolId: this.selectedPool.poolId,
+                            sellerUid: committedPool.sellerUid,
+                            grossFundingTarget: Number(committedPool.fundingTarget || committedPool.advanceAmount) || 0,
+                            platformFee: Number(committedPool.platformOriginationFee) || 0,
+                            netBusinessProceeds: Number(committedPool.businessNetProceeds || committedPool.advanceAmount) || 0,
+                            status: 'available_to_business',
+                            createdAt: Date.now()
                         });
-                        
-                        // Update local pool data
-                        this.selectedPool.availableShares = newAvailableShares;
-                        this.selectedPool.fundedAmount = newFundedAmount;
-                        this.selectedPool.status = newStatus;
-                        
-                        // Update our businessPools map
-                        const poolKey = `${this.selectedPool.sellerUid}_${this.selectedPool.poolId}`;
-                        this.businessPools.set(poolKey, this.selectedPool);
                     }
+                    this.selectedPool.availableShares = committedPool.availableShares;
+                    this.selectedPool.availableStandardShares = committedPool.availableStandardShares || 0;
+                    this.selectedPool.residualShareAvailable = committedPool.residualShareAvailable === true;
+                    this.selectedPool.fundedAmount = committedPool.fundedAmount;
+                    this.selectedPool.status = committedPool.status;
+                    const poolKey = `${this.selectedPool.sellerUid}_${this.selectedPool.poolId}`;
+                    this.businessPools.set(poolKey, this.selectedPool);
                     
                     // Create transaction record
                     const transactionId = `TX_${Date.now()}`;
@@ -3294,6 +3374,9 @@ hideAiAnalysisModal() {
                         amount: totalInvestment,
                         shares: shares,
                         sharePrice: sharePrice,
+                        standardShares: committedQuote.standardShares,
+                        residualShareIncluded: committedQuote.residualShareIncluded,
+                        residualShareAmount: committedQuote.residualShareAmount,
                         relatedInvestment: investmentId,
                         relatedPool: this.selectedPool.poolId,
                         timestamp: Date.now(),
@@ -3310,6 +3393,9 @@ hideAiAnalysisModal() {
                         amount: totalInvestment,
                         shares: shares,
                         sharePrice: sharePrice,
+                        standardShares: committedQuote.standardShares,
+                        residualShareIncluded: committedQuote.residualShareIncluded,
+                        residualShareAmount: committedQuote.residualShareAmount,
                         purchaseDate: new Date().toISOString(),
                         status: 'active'
                     });
@@ -3325,7 +3411,12 @@ hideAiAnalysisModal() {
                                 investmentId: investmentId,
                                 amount: totalInvestment,
                                 shares: shares,
-                                metadata: { paymentMode: 'demo', sharePrice: sharePrice }
+                                metadata: {
+                                    paymentMode: 'demo',
+                                    sharePrice: sharePrice,
+                                    standardShares: committedQuote.standardShares,
+                                    residualShareAmount: committedQuote.residualShareAmount
+                                }
                             }),
                             window.AuditLedger.record({
                                 eventType: 'shares_purchased',
@@ -3335,7 +3426,12 @@ hideAiAnalysisModal() {
                                 investmentId: investmentId,
                                 amount: totalInvestment,
                                 shares: shares,
-                                metadata: { sharePrice: sharePrice, poolName: this.selectedPool.businessName }
+                                metadata: {
+                                    sharePrice: sharePrice,
+                                    poolName: this.selectedPool.businessName,
+                                    standardShares: committedQuote.standardShares,
+                                    residualShareAmount: committedQuote.residualShareAmount
+                                }
                             })
                         ]).catch(error => console.warn('Audit ledger: investment activity was not recorded.', error));
                     }
@@ -3408,6 +3504,10 @@ hideAiAnalysisModal() {
                 document.getElementById('cancelInvestment').addEventListener('click', () => this.hideInvestmentModal());
                 document.getElementById('confirmInvestment').addEventListener('click', () => this.startDemoCheckout());
                 document.getElementById('closeDemoCheckout').addEventListener('click', () => this.closeDemoCheckout());
+                document.getElementById('closeRiskScoreModal').addEventListener('click', () => document.getElementById('riskScoreModal').classList.remove('active'));
+                document.getElementById('riskScoreModal').addEventListener('click', event => {
+                    if (event.target === document.getElementById('riskScoreModal')) event.currentTarget.classList.remove('active');
+                });
                 document.getElementById('cancelDemoCheckout').addEventListener('click', () => this.closeDemoCheckout());
                 document.getElementById('completeDemoPayment').addEventListener('click', () => this.completeDemoCheckout());
                 document.getElementById('demoCheckoutModal').addEventListener('click', (e) => {

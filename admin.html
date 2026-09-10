@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>InvoiceX Admin Dashboard</title>
+    <link rel="icon" type="image/png" href="assets/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
@@ -538,6 +539,10 @@
                 <div class="stat-value" id="totalVolume">0</div>
                 <div class="stat-label"><i class="fas fa-coins"></i> Total Volume</div>
             </div>
+            <div class="stat-card">
+                <div class="stat-value" id="collectedPlatformFees">AED 0</div>
+                <div class="stat-label"><i class="fas fa-check-circle"></i> Collected Fees</div>
+            </div>
         </div>
 
         <!-- Users Section -->
@@ -790,6 +795,11 @@ function viewUserDetails(userId) {
                 <span class="detail-label">Monthly Invoicing:</span>
                 <span class="detail-value">AED ${user.monthlyInvoicing ? user.monthlyInvoicing.toLocaleString() : 'N/A'}</span>
             </div>
+            ${!['investing-business', 'investor'].includes(user.userType) ? `
+            <div class="detail-row">
+                <span class="detail-label">Funding Limit:</span>
+                <span class="detail-value">AED ${(Number(user.financingLimit) || 5000).toLocaleString()} <button class="btn-small btn-view" onclick="setFundingLimit('${user.uid}', ${Number(user.financingLimit) || 5000})">Set Limit</button></span>
+            </div>` : ''}
         `;
     } else {
         content.innerHTML = `
@@ -797,6 +807,29 @@ function viewUserDetails(userId) {
         `;
     }
     openModal('userModal');
+}
+
+async function setFundingLimit(uid, currentLimit) {
+    const value = window.prompt('Set the fundraising business funding limit (AED):', currentLimit);
+    if (value === null) return;
+    const limit = Number(value);
+    if (!Number.isFinite(limit) || limit < 0) {
+        showNotification('Enter a valid funding limit of AED 0 or more', 'error');
+        return;
+    }
+    try {
+        await database.ref(`users/${uid}`).update({
+            financingLimit: Math.round(limit * 100) / 100,
+            financingLimitUpdatedAt: Date.now(),
+            financingLimitUpdatedBy: auth.currentUser ? auth.currentUser.uid : 'admin'
+        });
+        showNotification('Funding limit updated', 'success');
+        loadDashboardData();
+        viewUserDetails(uid);
+    } catch (error) {
+        console.error('Could not update funding limit:', error);
+        showNotification('Could not update funding limit', 'error');
+    }
 }
 
 // View pool details
@@ -818,6 +851,19 @@ function viewPoolDetails(poolId) {
                 <span class="detail-label">Advance Amount:</span>
                 <span class="detail-value">AED ${pool.advanceAmount ? pool.advanceAmount.toLocaleString() : 'N/A'}</span>
             </div>
+            ${pool.feeStructureVersion === 1 ? `
+            <div class="detail-row">
+                <span class="detail-label">Platform Fee:</span>
+                <span class="detail-value">AED ${(pool.platformOriginationFee || 0).toLocaleString()} (${((pool.originationFeeRate || 0) * 100).toFixed(1)}%)</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Business Net Proceeds:</span>
+                <span class="detail-value">AED ${(pool.businessNetProceeds || 0).toLocaleString()}</span>
+            </div>
+            <div class="detail-row">
+                <span class="detail-label">Fee Status:</span>
+                <span class="detail-value">${pool.feeStatus || 'quoted'}</span>
+            </div>` : ''}
             <div class="detail-row">
                 <span class="detail-label">Risk Score:</span>
                 <span class="detail-value">${pool.riskScore || 0}/100</span>
@@ -1034,6 +1080,14 @@ function loadDashboardData() {
         const transactions = snapshot.val() || {};
         const transactionArray = Object.entries(transactions).map(([id, data]) => ({ id, ...data }));
         renderTransactions(transactionArray.slice(-10));
+    });
+
+    database.ref('platformFees').once('value', snapshot => {
+        const fees = Object.values(snapshot.val() || {});
+        // In this demo, the fixed origination fee is considered collected as soon
+        // as its pool is created. Keep one unambiguous platform-revenue total.
+        const collectedTotal = fees.reduce((total, fee) => total + (Number(fee.amount) || 0), 0);
+        document.getElementById('collectedPlatformFees').textContent = 'AED ' + collectedTotal.toLocaleString();
     });
 }
 
@@ -1272,7 +1326,12 @@ async function deletePool(poolId) {
     const pool = poolSnapshot.val();
     if (!pool) throw new Error('Pool record no longer exists.');
 
-    const updates = { [`pools/${poolId}`]: null };
+    // A quoted fee belongs only to this pool, so remove it with an unfunded
+    // pool to avoid leaving an orphaned revenue record.
+    const updates = {
+        [`pools/${poolId}`]: null,
+        [`platformFees/FEE_${poolId}`]: null
+    };
     Object.keys(pool.invoiceIds || {}).forEach(invoiceId => {
         updates[`invoices/${invoiceId}/status`] = 'verified';
         updates[`invoices/${invoiceId}/discountRate`] = null;

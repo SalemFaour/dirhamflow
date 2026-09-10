@@ -4,12 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DirhamFlow - Blockchain-Powered Invoice Financing</title>
+    <link rel="icon" type="image/png" href="assets/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script>
         const firebaseConfig = {
         apiKey: "AIzaSyAy3U4DYkseYNCskX1Rf20Ti6PcEcAyKW0",
@@ -28,50 +28,6 @@
         const auth = firebase.auth();
         const database = firebase.database();
 
-        // Supabase Configuration
-        const SUPABASE_URL = 'https://zfoffrodxhuvywrrkrys.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpmb2Zmcm9keGh1dnl3cnJrcnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ4ODU1NzIsImV4cCI6MjA5MDQ2MTU3Mn0.oSvQ6u-NVcCJ86MonZF4y4ao7gSWWxnjkylGrgUI3ug';
-        const { createClient } = supabase;
-        const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
-
-        // Supabase PDF upload utility function
-        async function uploadPDFToSupabase(file, userId) {
-            try {
-                if (!file) return { success: false, message: 'No file selected' };
-                
-                // Sanitize filename: remove special characters, keep only alphanumeric, hyphens, underscores, and dots
-                const sanitizedName = file.name
-                    .replace(/[^a-zA-Z0-9._-]/g, '_')  // Replace special chars with underscore
-                    .replace(/_{2,}/g, '_')              // Replace multiple underscores with single
-                    .toLowerCase();
-                
-                // Create unique filename
-                const fileName = `${userId}/${Date.now()}-${sanitizedName}`;
-                
-                // Upload file to Supabase Storage
-                const { data, error } = await supabaseClient
-                    .storage
-                    .from('invoices')
-                    .upload(fileName, file);
-                
-                if (error) throw error;
-                
-                // Get public URL
-                const { data: urlData } = supabaseClient
-                    .storage
-                    .from('invoices')
-                    .getPublicUrl(fileName);
-                
-                return {
-                    success: true,
-                    filePath: data.path,
-                    publicUrl: urlData.publicUrl
-                };
-            } catch (error) {
-                console.error('PDF Upload error:', error);
-                return { success: false, error: error.message };
-            }
-        }
     </script>
     <style>
         * {

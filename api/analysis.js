@@ -3,42 +3,21 @@
 // Uses global fetch provided by the runtime (Node 18+ / Vercel)
 
 function buildPrompt(analysisData) {
-  return `Analyze this invoice financing investment opportunity and return a JSON response with this exact structure:
-
+  return `Return ONLY valid JSON using exactly this structure:
 {
-    "score": 8,
-    "recommendation": "Strong Buy",
-    "riskFactors": ["Factor 1", "Factor 2", "Factor 3"],
-    "strengths": ["Strength 1", "Strength 2"],
-    "marketInsights": "Brief market analysis",
-    "detailedAnalysis": "Comprehensive professional analysis"
+  "summary":"one concise evidence-based summary",
+  "riskFactors":["up to 3 facts drawn only from supplied data"],
+  "strengths":["up to 3 facts drawn only from supplied data"],
+  "considerations":["up to 3 neutral questions or considerations"],
+  "dataLimitations":["missing data that prevents a conclusion"]
 }
 
-Investment Data:
-- Pool: ${analysisData.pool.businessName}
-- Company: ${analysisData.pool.companyName}
-- Total Invoice Value: AED ${analysisData.pool.totalInvoiceValue}
-- Discount Rate: ${analysisData.pool.avgDiscountRate}%
-- Risk Score: ${analysisData.pool.riskScore}/100
-- Repayment Period: ${analysisData.pool.avgRepaymentDays} days
-- Available Shares: ${analysisData.pool.availableShares}
-- Share Price: AED ${analysisData.pool.sharePrice}
+You are an invoice-financing analysis assistant. Do not provide buy/sell recommendations, do not create a second score, do not claim market research, and do not invent credit history, buyer information, or financial facts. Explain the supplied Risk Score; it is the authoritative score.
 
-Business Profile:
-- Industry: ${analysisData.business.industry}
-- Business Type: ${analysisData.business.businessType}
-- Monthly Invoicing: AED ${analysisData.business.monthlyInvoicing}
-- Years in Business: ${analysisData.business.yearsInBusiness}
-- Verification: ${analysisData.business.verificationLevel}
-
-Invoice Details:
-${analysisData.invoices.map(inv => `- ${inv.buyerName}: AED ${inv.amount}, Due: ${inv.dueDate}`).join('\n')}
-
-Investing Business Profile:
-- Risk Level: ${analysisData.investorProfile.riskLevel}
-- Investment Range: ${analysisData.investorProfile.investmentRange}
-
-Provide professional financial analysis. Return ONLY the JSON object, no additional text or formatting.`;
+Pool: ${analysisData.pool.businessName}; invoice value AED ${analysisData.pool.totalInvoiceValue}; funding target AED ${analysisData.pool.fundingTarget}; discount ${analysisData.pool.avgDiscountRate}%; repayment period ${analysisData.pool.avgRepaymentDays} days; available shares ${analysisData.pool.availableShares}; share price AED ${analysisData.pool.sharePrice}; platform fee AED ${analysisData.pool.platformFee}.
+Risk Score: ${analysisData.pool.riskScore}/100 (${analysisData.pool.riskLevel}). Exact score breakdown: ${JSON.stringify(analysisData.pool.riskBreakdown || [])}.
+Invoices: ${JSON.stringify(analysisData.invoices)}.
+Investor profile: risk preference ${analysisData.investorProfile.riskLevel}; investment range ${analysisData.investorProfile.investmentRange}; active exposure AED ${analysisData.investorProfile.activeExposure}.`;
 }
 
 module.exports = async (req, res) => {

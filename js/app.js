@@ -3,13 +3,31 @@ class BusinessDashboard {
     constructor() {
         this.currentUserUid = null;
         this.selectedInvoices = new Set();
+        this.poolConfirmationResolver = null;
+        this.repaymentConfirmationResolver = null;
         this.init();
     }
 
     init() {
+        this.setDueDateMinimum();
         this.initializeEventListeners();
         this.loadDashboard();
         this.setupRealtimeListeners();
+    }
+
+    getMinimumDueDate() {
+        const tomorrow = new Date();
+        tomorrow.setHours(0, 0, 0, 0);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        const year = tomorrow.getFullYear();
+        const month = String(tomorrow.getMonth() + 1).padStart(2, '0');
+        const day = String(tomorrow.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    setDueDateMinimum() {
+        const dueDateInput = document.getElementById('dueDate');
+        if (dueDateInput) dueDateInput.min = this.getMinimumDueDate();
     }
 
     // Required Functions
@@ -181,7 +199,7 @@ class BusinessDashboard {
                 this.fetchTransactionsForSeller(uid)
             ]);
 
-            this.renderOverviewCards(userData, invoices, transactions);
+            this.renderOverviewCards(userData, invoices, pools, transactions);
             this.renderInvoicesTable(invoices);
             this.renderPools(pools);
             this.renderTransactions(transactions);
@@ -247,19 +265,21 @@ class BusinessDashboard {
         });
     }
 
-    renderOverviewCards(user, invoices, transactions) {
-        // Credit Limit
-        const creditLimit = user?.financingLimit || 0;
-        document.getElementById('card-creditLimit').textContent = creditLimit.toLocaleString();
+    renderOverviewCards(user, invoices, pools, transactions) {
+        const creditLimit = Number(user?.financingLimit) || 5000;
+        const activeExposure = pools
+            .filter(pool => pool.status !== 'paid')
+            .reduce((sum, pool) => sum + (Number(pool.fundingTarget || pool.advanceAmount) || 0), 0);
+        const availableCredit = Math.max(0, creditLimit - activeExposure);
+        document.getElementById('card-creditLimit').textContent = availableCredit.toLocaleString();
 
         // Invoices Count
         document.getElementById('card-invoicesCount').textContent = invoices.length;
 
-        // Funds Received - FIXED: Use 'investment' type instead of 'advance'
-        const fundsReceived = transactions
-            .filter(tx => tx.type === 'investment' && tx.toUid === this.currentUserUid)
-            .reduce((sum, tx) => sum + tx.amount, 0);
-        document.getElementById('card-fundsReceived').textContent = fundsReceived.toLocaleString();
+        const netProceeds = pools
+            .filter(pool => ['fully_funded', 'paid'].includes(pool.status))
+            .reduce((sum, pool) => sum + (Number(pool.businessNetProceeds || pool.advanceAmount) || 0), 0);
+        document.getElementById('card-fundsReceived').textContent = netProceeds.toLocaleString();
 
         // Pending Verifications - FIXED: Use correct status from your database
         const pendingVerifications = invoices.filter(inv => inv.status === 'pending_verification').length;
@@ -325,6 +345,15 @@ class BusinessDashboard {
                         <div class="detail-value">AED ${pool.advanceAmount?.toLocaleString() || '0'}</div>
                         <div class="detail-label">Advance Amount</div>
                     </div>
+                    ${pool.feeStructureVersion === 1 ? `
+                    <div class="pool-detail">
+                        <div class="detail-value">AED ${pool.platformOriginationFee?.toLocaleString() || '0'}</div>
+                        <div class="detail-label">Platform Fee</div>
+                    </div>
+                    <div class="pool-detail">
+                        <div class="detail-value">AED ${pool.businessNetProceeds?.toLocaleString() || '0'}</div>
+                        <div class="detail-label">Net Proceeds</div>
+                    </div>` : ''}
                     <div class="pool-detail">
                         <div class="detail-value">${pool.discountPercent || '0'}%</div>
                         <div class="detail-label">Discount</div>
@@ -335,7 +364,7 @@ class BusinessDashboard {
                     </div>
                 </div>
                 <div class="pool-actions">
-                    <!-- Request Advance button removed intentionally -->
+                    ${pool.status === 'fully_funded' ? `<button class="btn btn-primary btn-small repay-pool-btn" data-pool-id="${pool.id}">Repay Invoice</button>` : ''}
                 </div>
             `;
             container.appendChild(poolCard);
@@ -390,6 +419,10 @@ class BusinessDashboard {
         // Validate inputs
         if (!invoiceData.invoiceId || !invoiceData.buyerName || !invoiceData.amount || !invoiceData.dueDate) {
             this.showToast('Please fill all required fields', 'error');
+            return;
+        }
+        if (invoiceData.dueDate < this.getMinimumDueDate()) {
+            this.showToast('Due date must be a future date', 'error');
             return;
         }
 
@@ -488,7 +521,44 @@ class BusinessDashboard {
         }
     }
 
-    async createPoolFromSelection(poolName, selectedInvoiceIds, discountPercent) {
+    requestPoolConfirmation(details) {
+        const formatCurrency = value => `AED ${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        document.getElementById('confirmPoolName').textContent = details.poolName;
+        document.getElementById('confirmFundingTarget').textContent = formatCurrency(details.advanceAmount);
+        document.getElementById('confirmShareStructure').textContent = `${details.totalShares} shares at ${formatCurrency(details.sharePrice)}`;
+        document.getElementById('confirmPlatformFee').textContent = formatCurrency(details.platformOriginationFee);
+        document.getElementById('confirmNetProceeds').textContent = formatCurrency(details.businessNetProceeds);
+        this.openModal('poolConfirmationModal');
+
+        return new Promise(resolve => {
+            this.poolConfirmationResolver = resolve;
+        });
+    }
+
+    resolvePoolConfirmation(confirmed) {
+        this.closeModal('poolConfirmationModal');
+        const resolve = this.poolConfirmationResolver;
+        this.poolConfirmationResolver = null;
+        if (resolve) resolve(confirmed);
+    }
+
+    requestRepaymentConfirmation(pool) {
+        document.getElementById('confirmRepaymentPool').textContent = pool.name || pool.poolId;
+        document.getElementById('confirmRepaymentAmount').textContent = `AED ${Number(pool.faceValueTotal || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        this.openModal('repaymentConfirmationModal');
+        return new Promise(resolve => {
+            this.repaymentConfirmationResolver = resolve;
+        });
+    }
+
+    resolveRepaymentConfirmation(confirmed) {
+        this.closeModal('repaymentConfirmationModal');
+        const resolve = this.repaymentConfirmationResolver;
+        this.repaymentConfirmationResolver = null;
+        if (resolve) resolve(confirmed);
+    }
+
+    async createPoolFromSelection(poolName, selectedInvoiceIds, discountPercent, selectedShareCount) {
         if (!poolName || selectedInvoiceIds.length === 0) {
             this.showToast('Please provide a pool name and select at least one invoice', 'error');
             return;
@@ -503,11 +573,51 @@ class BusinessDashboard {
         const invoiceSnapshots = await Promise.all(invoicePromises);
         invoiceSnapshots.forEach(snapshot => {
             const invoice = snapshot.val();
-            faceValueTotal += invoice.amount;
+            faceValueTotal += Number(invoice.amount) || 0;
         });
 
-        const advanceAmount = faceValueTotal * (1 - discountPercent / 100);
+        // Store the issuer-selected, equal-price share structure at issuance.
+        // Only counts that divide the funding target to the nearest fils are
+        // accepted, so every share has the same exact AED price.
+        const advanceAmount = Math.round(faceValueTotal * (1 - discountPercent / 100) * 100) / 100;
+        const totalShares = Number.parseInt(selectedShareCount, 10);
+        const fundingTargetFils = Math.round(advanceAmount * 100);
+        if (!Number.isInteger(totalShares) || totalShares < 1) {
+            this.showToast('Please enter a valid number of shares', 'error');
+            return;
+        }
+        if (fundingTargetFils % totalShares !== 0) {
+            this.showToast('Choose a share count that produces an equal price to the nearest fils (AED 0.01)', 'error');
+            return;
+        }
+        const sharePrice = fundingTargetFils / totalShares / 100;
+        const [sellerProfile, existingPools] = await Promise.all([
+            this.fetchUserData(this.getCurrentUserUid()),
+            this.fetchPoolsForSeller(this.getCurrentUserUid())
+        ]);
+        const fundingLimit = Number(sellerProfile?.financingLimit) || 5000;
+        const activeExposure = existingPools
+            .filter(pool => pool.status !== 'paid')
+            .reduce((sum, pool) => sum + (Number(pool.fundingTarget || pool.advanceAmount) || 0), 0);
+        if (activeExposure + advanceAmount > fundingLimit) {
+            this.showToast(`This pool exceeds the available funding limit of AED ${Math.max(0, fundingLimit - activeExposure).toLocaleString()}`, 'error');
+            return;
+        }
         const poolId = 'POOL-' + Date.now().toString(36).toUpperCase();
+        const originationFeeRate = 0.015;
+        const platformOriginationFee = Math.round(advanceAmount * originationFeeRate * 100) / 100;
+        const businessNetProceeds = Math.round((advanceAmount - platformOriginationFee) * 100) / 100;
+        const feeId = `FEE_${poolId}`;
+
+        const confirmed = await this.requestPoolConfirmation({
+            poolName,
+            advanceAmount,
+            totalShares,
+            sharePrice,
+            platformOriginationFee,
+            businessNetProceeds
+        });
+        if (!confirmed) return;
 
         // Create pool object
         const pool = {
@@ -518,6 +628,18 @@ class BusinessDashboard {
             faceValueTotal: faceValueTotal,
             discountPercent: discountPercent,
             advanceAmount: advanceAmount,
+            fundingTarget: advanceAmount,
+            shareStructureVersion: 2,
+            sharePricingModel: 'equal',
+            sharePrice: sharePrice,
+            totalShares: totalShares,
+            availableShares: totalShares,
+            feeStructureVersion: 1,
+            originationFeeRate: originationFeeRate,
+            platformOriginationFee: platformOriginationFee,
+            businessNetProceeds: businessNetProceeds,
+            // The demo records the fixed origination fee as collected on pool creation.
+            feeStatus: 'collected',
             fundedAmount: 0,
             status: 'listed',
             createdAt: Date.now()
@@ -529,7 +651,22 @@ class BusinessDashboard {
         });
 
         try {
-            await database.ref('pools/' + poolId).set(pool);
+            const platformFee = {
+                feeId: feeId,
+                poolId: poolId,
+                sellerUid: pool.sellerUid,
+                feeType: 'origination',
+                feeStructureVersion: 1,
+                rate: originationFeeRate,
+                amount: platformOriginationFee,
+                currency: 'AED',
+                status: 'collected',
+                createdAt: Date.now()
+            };
+            await database.ref().update({
+                [`pools/${poolId}`]: pool,
+                [`platformFees/${feeId}`]: platformFee
+            });
             
             // Update invoices to show they're in a pool
             const updatePromises = selectedInvoiceIds.map(invoiceId =>
@@ -541,7 +678,8 @@ class BusinessDashboard {
 
             await Promise.all(updatePromises);
             if (window.AuditLedger) {
-                window.AuditLedger.record({
+                Promise.all([
+                    window.AuditLedger.record({
                     eventType: 'pool_created',
                     entityType: 'pool',
                     entityId: poolId,
@@ -552,9 +690,26 @@ class BusinessDashboard {
                         invoiceCount: selectedInvoiceIds.length,
                         invoiceIds: selectedInvoiceIds,
                         faceValueTotal: faceValueTotal,
-                        discountPercent: discountPercent
+                        discountPercent: discountPercent,
+                        shareStructureVersion: 2,
+                        sharePricingModel: 'equal',
+                        sharePrice: sharePrice,
+                        totalShares: totalShares,
+                        originationFeeRate: originationFeeRate,
+                        platformOriginationFee: platformOriginationFee,
+                        businessNetProceeds: businessNetProceeds,
+                        feeStatus: 'collected'
                     }
-                }).catch(error => console.warn('Audit ledger: pool creation was not recorded.', error));
+                    }),
+                    window.AuditLedger.record({
+                        eventType: 'platform_fee_collected',
+                        entityType: 'platform_fee',
+                        entityId: feeId,
+                        poolId: poolId,
+                        amount: platformOriginationFee,
+                        metadata: { feeType: 'origination', rate: originationFeeRate, status: 'collected' }
+                    })
+                ]).catch(error => console.warn('Audit ledger: pool creation activity was not recorded.', error));
             }
             this.showToast('Pool created successfully!');
             this.clearSelection();
@@ -580,6 +735,25 @@ class BusinessDashboard {
             this.closeModal('invoiceModal');
         });
 
+        document.getElementById('closePoolConfirmation').addEventListener('click', () => {
+            this.resolvePoolConfirmation(false);
+        });
+        document.getElementById('cancelPoolConfirmation').addEventListener('click', () => {
+            this.resolvePoolConfirmation(false);
+        });
+        document.getElementById('confirmPoolCreation').addEventListener('click', () => {
+            this.resolvePoolConfirmation(true);
+        });
+        document.getElementById('closeRepaymentConfirmation').addEventListener('click', () => {
+            this.resolveRepaymentConfirmation(false);
+        });
+        document.getElementById('cancelRepaymentConfirmation').addEventListener('click', () => {
+            this.resolveRepaymentConfirmation(false);
+        });
+        document.getElementById('confirmRepayment').addEventListener('click', () => {
+            this.resolveRepaymentConfirmation(true);
+        });
+
         // Form submission
         document.getElementById('upload-invoice-form').addEventListener('submit', (e) => {
             e.preventDefault();
@@ -600,7 +774,9 @@ class BusinessDashboard {
                 const poolName = document.getElementById('poolNameInput').value;
                 const poolDiscountEl = document.getElementById('poolDiscountInput');
                 const discountPercent = poolDiscountEl ? (parseInt(poolDiscountEl.value, 10) || 15) : 15;
-                this.createPoolFromSelection(poolName, Array.from(this.selectedInvoices), discountPercent);
+                const poolShareCountEl = document.getElementById('poolShareCountInput');
+                const shareCount = poolShareCountEl ? poolShareCountEl.value : 10;
+                this.createPoolFromSelection(poolName, Array.from(this.selectedInvoices), discountPercent, shareCount);
             });
         }
         
@@ -617,7 +793,13 @@ class BusinessDashboard {
         document.querySelectorAll('.modal-overlay').forEach(overlay => {
             overlay.addEventListener('click', (e) => {
                 if (e.target === overlay) {
-                    this.closeModal(overlay.id);
+                    if (overlay.id === 'poolConfirmationModal') {
+                        this.resolvePoolConfirmation(false);
+                    } else if (overlay.id === 'repaymentConfirmationModal') {
+                        this.resolveRepaymentConfirmation(false);
+                    } else {
+                        this.closeModal(overlay.id);
+                    }
                 }
             });
         });
@@ -644,8 +826,80 @@ class BusinessDashboard {
     }
 
     attachPoolEventListeners() {
-        // No request-advance handlers anymore.
-        // Keep this method minimal in case other pool-related handlers are added later.
+        document.querySelectorAll('.repay-pool-btn').forEach(button => {
+            button.addEventListener('click', () => this.repayPool(button.dataset.poolId));
+        });
+    }
+
+    async repayPool(poolId) {
+        const poolRef = database.ref(`pools/${poolId}`);
+        const snapshot = await poolRef.once('value');
+        const pool = snapshot.val();
+        if (!pool || pool.status !== 'fully_funded') {
+            this.showToast('Only fully funded pools can be repaid', 'error');
+            return;
+        }
+        if (!await this.requestRepaymentConfirmation(pool)) return;
+
+        const timestamp = Date.now();
+        const result = await poolRef.transaction(current => {
+            if (!current || current.status !== 'fully_funded') return;
+            current.status = 'paid';
+            current.repaidAt = timestamp;
+            return current;
+        });
+        if (!result.committed) {
+            this.showToast('This pool has already been repaid or changed', 'error');
+            return;
+        }
+
+        try {
+            const investmentsSnapshot = await database.ref('investments').once('value');
+            const investments = Object.entries(investmentsSnapshot.val() || {})
+                .map(([id, investment]) => ({ id, ...investment }))
+                .filter(investment => investment.poolId === poolId && investment.status === 'active');
+            const totalInvested = investments.reduce((sum, investment) => sum + (Number(investment.amount) || 0), 0);
+            if (!investments.length || totalInvested <= 0) throw new Error('No active investments were found for this pool.');
+
+            const repaymentTotal = Math.round(Number(pool.faceValueTotal || 0) * 100) / 100;
+            let allocated = 0;
+            const updates = {};
+            investments.forEach((investment, index) => {
+                const payout = index === investments.length - 1
+                    ? Math.round((repaymentTotal - allocated) * 100) / 100
+                    : Math.round((repaymentTotal * Number(investment.amount) / totalInvested) * 100) / 100;
+                allocated = Math.round((allocated + payout) * 100) / 100;
+                const profit = Math.round((payout - Number(investment.amount)) * 100) / 100;
+                const realizedROI = Number(investment.amount) ? Math.round((profit / Number(investment.amount)) * 10000) / 100 : 0;
+                const distributionId = `DIST_${poolId}_${investment.id}`;
+                updates[`investments/${investment.id}/status`] = 'paid';
+                updates[`investments/${investment.id}/repaymentAmount`] = payout;
+                updates[`investments/${investment.id}/realizedProfit`] = profit;
+                updates[`investments/${investment.id}/realizedROI`] = realizedROI;
+                updates[`investments/${investment.id}/repaidAt`] = timestamp;
+                updates[`investorPortfolios/${investment.investorUid}/investments/${investment.id}/status`] = 'paid';
+                updates[`investorPortfolios/${investment.investorUid}/investments/${investment.id}/repaymentAmount`] = payout;
+                updates[`distributions/${distributionId}`] = {
+                    distributionId, poolId, investmentId: investment.id, investorUid: investment.investorUid,
+                    amount: payout, profit, realizedROI, status: 'paid', createdAt: timestamp
+                };
+                updates[`transactions/TX_REPAY_${poolId}_${investment.id}`] = {
+                    txId: `TX_REPAY_${poolId}_${investment.id}`, type: 'investment_repayment',
+                    fromUid: pool.sellerUid, toUid: investment.investorUid, amount: payout,
+                    relatedInvestment: investment.id, relatedPool: poolId, timestamp, status: 'completed'
+                };
+            });
+            Object.keys(pool.invoiceIds || {}).forEach(invoiceId => { updates[`invoices/${invoiceId}/status`] = 'paid'; });
+            await database.ref().update(updates);
+            if (window.AuditLedger) {
+                await window.AuditLedger.record({ eventType: 'invoice_repayment_recorded', entityType: 'pool', entityId: poolId, poolId, amount: repaymentTotal, metadata: { investorCount: investments.length } });
+            }
+            this.showToast(`Repayment of AED ${repaymentTotal.toLocaleString()} distributed to ${investments.length} investor${investments.length === 1 ? '' : 's'}`);
+            this.loadDashboard();
+        } catch (error) {
+            console.error('Error distributing repayment:', error);
+            this.showToast('Pool repayment was recorded, but distribution needs review: ' + error.message, 'error');
+        }
     }
 
     handleInvoiceSelection(checkbox) {

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fundraising Business Dashboard - DirhamFlow</title>
+    <link rel="icon" type="image/png" href="assets/logo.png">
     <link href="https://fonts.googleapis.com/css2?family=Passion+One:wght@400;700;900&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -12,7 +13,6 @@
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-storage-compat.js"></script>
     <script src="js/audit-ledger.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
         /* Reuse all index.html styles */
@@ -339,6 +339,25 @@
             opacity: 1;
         }
 
+        .pool-confirmation-modal { max-width: 520px; }
+        .pool-confirmation-icon {
+            width: 52px; height: 52px; margin: 0 auto 1rem; border-radius: 50%;
+            display: grid; place-items: center; color: var(--primary-color);
+            background: rgba(245, 192, 75, 0.12); font-size: 1.35rem;
+        }
+        .pool-confirmation-summary {
+            margin: 1.5rem 0; padding: 0.4rem 1.1rem; border: 1px solid rgba(245, 192, 75, 0.16);
+            border-radius: 12px; background: rgba(255, 255, 255, 0.025);
+        }
+        .pool-confirmation-row {
+            display: flex; justify-content: space-between; gap: 1rem; padding: 0.9rem 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: var(--text-light);
+        }
+        .pool-confirmation-row:last-child { border-bottom: 0; }
+        .pool-confirmation-row strong { color: var(--text-color); text-align: right; }
+        .pool-confirmation-row.total strong { color: var(--primary-color); font-size: 1.1rem; }
+        .pool-confirmation-actions { display: flex; justify-content: flex-end; gap: 0.8rem; }
+
         .close-modal {
             position: absolute;
             top: 20px;
@@ -660,7 +679,7 @@ header {
 
 .chart-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 1.5rem;
     margin-bottom: 2rem;
 }
@@ -669,8 +688,11 @@ header {
     background: rgba(255, 255, 255, 0.03);
     border-radius: 12px;
     padding: 1.5rem;
-    height: 300px;
+    height: 340px;
     position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
 .chart-placeholder {
@@ -685,7 +707,26 @@ header {
 
 .chart-card canvas {
     width: 100% !important;
+    height: auto !important;
+    min-height: 0;
+    flex: 1 1 auto;
+}
+
+/* Chart.js sizes a doughnut from its parent. A square parent prevents the
+   canvas being stretched into an oval by the responsive card layout. */
+.doughnut-chart-area {
+    position: relative;
+    width: min(100%, 270px);
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.doughnut-chart-area canvas {
+    width: 100% !important;
     height: 100% !important;
+    display: block;
 }
 
 .chart-container {
@@ -888,7 +929,7 @@ header {
             </div>
             <div class="overview-card">
                 <div class="card-value">AED <span id="card-fundsReceived">0</span></div>
-                <div class="card-label">Funds Received</div>
+                <div class="card-label">Net Proceeds Available</div>
             </div>
             <div class="overview-card">
                 <div class="card-value" id="card-pendingVerifications">0</div>
@@ -903,7 +944,9 @@ header {
                     <div class="chart-header">
                         <div class="chart-title">Invoice Status</div>
                     </div>
-                    <canvas id="invoiceStatusChart"></canvas>
+                    <div class="doughnut-chart-area">
+                        <canvas id="invoiceStatusChart"></canvas>
+                    </div>
                 </div>
                 <div class="chart-card">
                     <div class="chart-header">
@@ -943,6 +986,11 @@ header {
                             title="Percentage deducted from the invoice value (5-25%)" onchange="validateDiscountRate(this)">
                     </label>
                     <span id="poolDiscountHelp" style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">Percentage deducted from the invoice value, between 5 and 25 percent.</span>
+                    <label for="poolShareCountInput" style="display: inline-flex; align-items: center; gap: 0.5rem; margin-right: 1rem; color: var(--text-light); font-size: 0.85rem; font-weight: 600; vertical-align: middle;">
+                        <span style="white-space: nowrap;">Equal Shares</span>
+                        <input type="number" id="poolShareCountInput" class="form-input" min="1" step="1" value="10"
+                            style="width: 90px; margin: 0;" title="Number of equal-priced shares to issue for this pool">
+                    </label>
                     <button class="btn btn-primary" id="createPoolBtn">Create Pool</button>
                 </div>
             </div>
@@ -1022,8 +1070,9 @@ header {
                     <input type="number" id="amount" class="form-input" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="dueDate">Due Date</label>
-                    <input type="date" id="dueDate" class="form-input" required>
+                    <label class="form-label" for="dueDate">Due Date <span aria-hidden="true">*</span></label>
+                    <input type="date" id="dueDate" class="form-input" required aria-describedby="dueDateHelp">
+                    <small id="dueDateHelp" style="display:block; margin-top:0.4rem; color:var(--text-light);">Must be a future date.</small>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="pdfFile">PDF File</label>
@@ -1050,12 +1099,55 @@ header {
         </div>
     </div>
 
+    <!-- Pool Creation Confirmation Modal -->
+    <div class="modal-overlay" id="poolConfirmationModal" role="dialog" aria-modal="true" aria-labelledby="poolConfirmationTitle">
+        <div class="modal pool-confirmation-modal">
+            <button class="close-modal" id="closePoolConfirmation" aria-label="Close confirmation">&times;</button>
+            <div class="pool-confirmation-icon"><i class="fas fa-layer-group"></i></div>
+            <h2 id="poolConfirmationTitle" style="font-family: 'Passion One', cursive; color: var(--primary-color); margin-bottom: 0.5rem; text-align: center;">Confirm Pool Creation</h2>
+            <p style="color: var(--text-light); text-align: center; margin: 0;">Review the pool structure before publishing it to the marketplace.</p>
+            <div class="pool-confirmation-summary">
+                <div class="pool-confirmation-row"><span>Pool name</span><strong id="confirmPoolName"></strong></div>
+                <div class="pool-confirmation-row"><span>Funding target</span><strong id="confirmFundingTarget"></strong></div>
+                <div class="pool-confirmation-row"><span>Equal share structure</span><strong id="confirmShareStructure"></strong></div>
+                <div class="pool-confirmation-row"><span>Platform fee (1.5%)</span><strong id="confirmPlatformFee"></strong></div>
+                <div class="pool-confirmation-row total"><span>Business net proceeds</span><strong id="confirmNetProceeds"></strong></div>
+            </div>
+            <div class="pool-confirmation-actions">
+                <button class="btn btn-secondary" id="cancelPoolConfirmation">Cancel</button>
+                <button class="btn btn-primary" id="confirmPoolCreation"><i class="fas fa-check"></i> Create Pool</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Invoice Repayment Confirmation Modal -->
+    <div class="modal-overlay" id="repaymentConfirmationModal" role="dialog" aria-modal="true" aria-labelledby="repaymentConfirmationTitle">
+        <div class="modal pool-confirmation-modal">
+            <button class="close-modal" id="closeRepaymentConfirmation" aria-label="Close confirmation">&times;</button>
+            <div class="pool-confirmation-icon"><i class="fas fa-hand-holding-dollar"></i></div>
+            <h2 id="repaymentConfirmationTitle" style="font-family: 'Passion One', cursive; color: var(--primary-color); margin-bottom: 0.5rem; text-align: center;">Confirm Invoice Repayment</h2>
+            <p style="color: var(--text-light); text-align: center; margin: 0;">This records a demo repayment and distributes it proportionally to the pool’s investors.</p>
+            <div class="pool-confirmation-summary">
+                <div class="pool-confirmation-row"><span>Invoice pool</span><strong id="confirmRepaymentPool"></strong></div>
+                <div class="pool-confirmation-row total"><span>Total repayment to investors</span><strong id="confirmRepaymentAmount"></strong></div>
+            </div>
+            <div class="pool-confirmation-actions">
+                <button class="btn btn-secondary" id="cancelRepaymentConfirmation">Cancel</button>
+                <button class="btn btn-primary" id="confirmRepayment"><i class="fas fa-check"></i> Record Repayment</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div class="toast" id="toast"></div>
 
 <script>
     // Business Dashboard Charts
 function initializeBusinessCharts(invoices, pools, transactions) {
+    ['invoiceStatusChart', 'monthlyFundingChart', 'topBuyersChart', 'poolPerformanceChart'].forEach(id => {
+        const existing = Chart.getChart(document.getElementById(id));
+        if (existing) existing.destroy();
+    });
     // Invoice Status Chart
     const statusCounts = {
         'pending_verification': 0,
@@ -1340,38 +1432,32 @@ function initializeBusinessCharts(invoices, pools, transactions) {
             setTimeout(() => notif.remove(), duration);
         }
         
-        // Initialize Supabase
-        const SUPABASE_URL = 'https://zfoffrodxhuvywrrkrys.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpmb2Zmcm9keGh1dnl3cnJrcnlzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ4ODU1NzIsImV4cCI6MjA5MDQ2MTU3Mn0.oSvQ6u-NVcCJ86MonZF4y4ao7gSWWxnjkylGrgUI3ug';
-        const { createClient } = supabase;
-        const supabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY);
-
-        // Supabase PDF upload utility function
+        // PDF uploads are authorized by the server, so Supabase credentials never
+        // need to be sent to the browser.
         async function uploadPDFToSupabase(file, userId) {
             try {
                 if (!file) return { success: false, message: 'No file selected' };
-                
-                // Sanitize filename: remove special characters, keep only alphanumeric, hyphens, underscores, and dots
-                const sanitizedName = file.name
-                    .replace(/[^a-zA-Z0-9._-]/g, '_')  // Replace special chars with underscore
-                    .replace(/_{2,}/g, '_')              // Replace multiple underscores with single
-                    .toLowerCase();
-                
-                const fileName = `${userId}/${Date.now()}-${sanitizedName}`;
-                const { data, error } = await supabaseClient
-                    .storage
-                    .from('invoices')
-                    .upload(fileName, file);
-                if (error) throw error;
-                const { data: urlData } = supabaseClient
-                    .storage
-                    .from('invoices')
-                    .getPublicUrl(fileName);
-                return {
-                    success: true,
-                    filePath: data.path,
-                    publicUrl: urlData.publicUrl
-                };
+                if (file.type !== 'application/pdf') return { success: false, error: 'Only PDF files are allowed' };
+                if (file.size > 3 * 1024 * 1024) return { success: false, error: 'PDF must be 3 MB or smaller' };
+                const user = auth.currentUser;
+                if (!user || user.uid !== userId) return { success: false, error: 'Please sign in again before uploading' };
+                const [idToken, dataUrl] = await Promise.all([
+                    user.getIdToken(),
+                    new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(new Error('Could not read the selected PDF'));
+                        reader.readAsDataURL(file);
+                    })
+                ]);
+                const response = await fetch('/api/supabase-upload', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
+                    body: JSON.stringify({ fileName: file.name, contentType: file.type, fileData: String(dataUrl).split(',')[1] })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'PDF upload failed');
+                return { success: true, filePath: result.filePath, publicUrl: result.publicUrl };
             } catch (error) {
                 console.error('PDF Upload error:', error);
                 return { success: false, error: error.message };

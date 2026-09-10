@@ -39,3 +39,4 @@ out/
 
 # Test files
 test-gemini.js
+.vercel
