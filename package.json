@@ -13,9 +13,14 @@
     "dotenv": "^16.3.1"
   },
   "devDependencies": {
-    "vercel": "^32.0.0"
+    "vercel": "^59.15.1"
   },
-  "keywords": ["invoice", "financing", "blockchain", "ai"],
+  "keywords": [
+    "invoice",
+    "financing",
+    "blockchain",
+    "ai"
+  ],
   "author": "InvoiceX Team",
   "license": "MIT"
 }
